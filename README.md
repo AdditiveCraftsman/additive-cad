@@ -11,7 +11,7 @@ The point of this skill is not "Claude can write CAD code". It is that the part 
 
 ## Install
 
-**claude.ai / Claude app:** download `additive-cad.skill` from [Releases](../../releases) and upload it in Claude's Skills settings (code execution must be enabled).
+**claude.ai / Claude app:** get `additive-cad.skill` from [Releases](../../releases) (or build it, below) and upload it in Claude's Skills settings (code execution must be enabled).
 
 **Claude Code:** copy the `additive-cad/` folder to `~/.claude/skills/additive-cad/` (all projects) or `<project>/.claude/skills/additive-cad/` (one project).
 
