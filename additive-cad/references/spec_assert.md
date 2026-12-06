@@ -1,0 +1,73 @@
+# Spec Assertion Reference
+
+`analyze_printability` (SKILL.md §5) answers "can this be printed?". It cannot answer "is this the
+part that was asked for?". A part can be watertight, one body, and fit the bed while a hole is
+missing, the wrong size, or in the wrong place. `assert_spec` (in `scripts/gates.py`) closes that gap.
+
+**Rule: write the spec from the user's request BEFORE building the part**, then run it on the
+exported STL. Never derive the spec from the model's own output, or the check only confirms
+what was built. A FAIL blocks delivery, like the body-count gate.
+
+## Usage
+
+```python
+import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+from gates import assert_spec
+P = [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]
+ok = assert_spec("pi_mount.stl", {
+    "bbox": (65, 56, 8), "tol": 0.3,                  # overall size, STL axes
+    "volume": (9000, 12000),                          # optional mm^3 sanity range
+    "bodies": 1, "watertight": True,                  # defaults
+    "holes": [
+        {"d": 2.8, "axis": "Z", "count": 4, "at": P},                 # through holes
+        {"d": 3.2, "axis": "X", "through": False, "depth": 4,         # blind hole, 4 deep
+         "at": [(-4, -2)], "origin": "bbox_min"},                     # positions from bbox min
+    ],
+    "strict_holes": True,                             # FAIL on any unlisted through-hole
+})
+```
+
+- Hole `at` coordinates are in the plane perpendicular to `axis`: Z -> (x, y), X -> (y, z), Y -> (z, x).
+- `through` (default True) = open at both ends. A hole through ONE wall of a hollow box counts as through. `through: False` = blind or unconstrained; add `depth` to check it.
+- `open: "+"` / `"-"`: a blind hole must open toward +axis or -axis only (top vs bottom face). A flipped pocket FAILS.
+- `sections`: cross-section checks, for everything the circular-hole detector cannot see (lips, windows, recesses, cavities, bores, tapers).
+  `{"axis":"Z","at":10.0,"extent":(80,50),"inner":(76,46),"tol":0.5}`
+  - `at` = mm above the bbox minimum along `axis` (default `rel=True`; `rel=False` = world coordinate). Keep `at` >= 0.
+  - Width/height order follows the same convention as hole positions: Z -> (x, y), X -> (y, z), Y -> (z, x).
+  - `extent` = outer outline of the section. `inner` = outline of the largest void in it (cavity, window, bore, recess).
+  - Pick `at` where the feature is clean: a cavity slice at the height of a wall hole merges with the outside and has no inner loop.
+  - Examples: box cavity `{"axis":"Z","at":10,"inner":(76,46)}`; funnel bore `{"axis":"Z","at":1,"inner":(11,11)}` and `{"at":29,"inner":(39,39)}`;
+    window through a lip `{"axis":"Z","at":2.5,"inner":(84,44)}`; back recess `{"axis":"Z","at":0.5,"inner":(100,60)}`; pipe end `{"axis":"X","at":53,"extent":(20,20),"inner":(16,16)}`.
+- `min_gap=(lo, hi)`: for multi-body parts, closest distance between any two bodies. **Use it on every print-in-place or moving
+  assembly** with `(0.25, 0.8)`. Without it a 0.01 mm "clearance" passes every other gate and prints fused solid (this happened on a hinge test).
+- `origin`: `world` (default), `bbox_min`, or `bbox_center` (offsets added to the listed points).
+- `d` tolerance defaults to 0.15 mm (tessellated circles measure slightly small), position to 0.3 mm.
+- Output is one PASS/FAIL line per check, with the nearest mismatching feature on a failure.
+
+## Reading an existing part (before editing it)
+
+```python
+from gates import list_holes
+list_holes("part.stl", axis="Z")   # prints diameter, position, depth, through/open side for every circular hole
+```
+
+## Writing a good spec
+
+- Derive every number from the request, not from your model. Compute volume ranges from the request
+  arithmetic or leave `volume` out (one agent wrote a wrong range from bad mental math and had to redo it).
+- Prefer `origin="bbox_center"` / `"bbox_min"` so the check doesn't depend on where you put the origin.
+- Axis convention for `at`: Z -> (x, y), X -> (y, z), Y -> (z, x).
+- Import with `sys.path.insert(...)` as above; `python -I` removes the script folder from the path.
+
+## What it does and does not catch
+
+Catches: wrong overall size, missing/extra/mis-sized/misplaced circular holes, blind vs through,
+hole depth, disconnected bodies, non-watertight mesh, volume far from expected (a cut or fuse failed).
+
+Does not catch: anything not in the spec; non-circular features (slots, pockets, text) except via
+`sections`/volume; whether the design is a good one. Slot/rectangular cutouts are ignored by the hole
+detector (circularity < 0.9). For those, add a `volume` range or check a cross-section by eye.
+
+Validated by mutation test on build123d 0.11 and 0.13: a correct Pi mount passes; no holes, wrong
+diameter, 3 of 4 holes, one hole shifted 1 mm, plate 1 mm too thick, and an extra hole all FAIL.
+It also fails the pre-fix thread template (bbox 7.3 x 7.3 x 29.5 vs 6 x 6 x 20).

@@ -1,0 +1,316 @@
+"""additive-cad gates: printability analysis + spec assertion.
+
+Import in a build script:
+    import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+    from gates import analyze_printability, assert_spec
+CLI:  python gates.py part.stl            (printability only)
+"""
+import numpy as np, trimesh
+from matplotlib.path import Path as MplPath
+
+def load_printers():
+    """Build volumes {name: (x, y, z)} in mm. First found wins: $ADDITIVE_CAD_PRINTERS,
+    <skill>/printers.json (yours, git-ignored), <skill>/printers.example.json."""
+    import json, os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for p in (os.environ.get("ADDITIVE_CAD_PRINTERS"), os.path.join(here, "printers.json"),
+              os.path.join(here, "printers.example.json")):
+        if p and os.path.exists(p):
+            d = json.load(open(p))
+            return {k: tuple(v) for k, v in d.items() if not k.startswith("_")}
+    return {"Generic 220 bed": (220, 220, 250)}
+
+
+def analyze_printability(stl_path, expect_bodies=1):
+    mesh = trimesh.load(stl_path)
+    ok = True
+
+    # --- CHECK 1: BODY CONNECTIVITY (hard gate) ---------------------------
+    # Authoritative disconnection check. Filleted unions emit 5-9 phantom
+    # near-zero-volume slivers, so filter by volume before counting.
+    bodies = mesh.split(only_watertight=False)
+    real = [b for b in bodies if b.volume > 1.0]
+    slivers = len(bodies) - len(real)
+    print(f"Bodies: {len(real)} real ({slivers} slivers filtered)")
+    if len(real) != expect_bodies:
+        ok = False
+        print(f"  *** FAIL: expected {expect_bodies}, got {len(real)} — PART IS DISCONNECTED ***")
+        for i, b in enumerate(real):
+            print(f"    body {i}: vol={b.volume:.1f}mm3 bbox={b.bounding_box.extents.round(1)} "
+                  f"centroid={b.centroid.round(1)}")
+        print("  -> Re-check §2b: embed sub-features >=1.5mm, don't fillet mating faces.")
+    if slivers > 0:
+        print(f"  note: {slivers} sliver artifacts are normal on filleted parts")
+
+    # --- CHECK 2: watertight ----------------------------------------------
+    print(f"Watertight: {mesh.is_watertight}")
+    if not mesh.is_watertight:
+        ok = False
+        print("  *** FAIL: not watertight — slicer may misbehave ***")
+
+    # --- CHECK 3: bed fit --------------------------------------------------
+    ext = mesh.bounding_box.extents
+    print(f"Bounding box: {ext[0]:.1f} x {ext[1]:.1f} x {ext[2]:.1f} mm")
+    beds = load_printers()
+    fits_any = False
+    for name, bed in beds.items():
+        se, sb = sorted(ext), sorted(bed[:2])+[bed[2]]
+        f = all(e<=b for e,b in zip(se,sb))
+        fits_any = fits_any or f
+        print(f"  {name}: {'OK' if f else 'TOO BIG'}")
+    if not fits_any:
+        ok = False
+        print("  *** FAIL: does not fit any printer ***")
+
+    # --- CHECK 4: overhangs -------------------------------------------------
+    # Faces lying flat on the bed (lowest ~0.1 mm) are bed contact, not overhangs.
+    down = mesh.face_normals[:,2] < -np.cos(np.radians(45))
+    on_bed = mesh.triangles_center[:,2] < mesh.bounds[0][2] + 0.1
+    severe = np.sum(down & ~on_bed)
+    pct = 100*severe/len(mesh.faces)
+    print(f"Overhangs >45deg (excluding bed-contact face): {severe} ({pct:.1f}%)")
+    if pct > 15:
+        print("  warn: consider supports or reorienting")
+
+    # --- CHECK 5: volume / filament ----------------------------------------
+    vol_cm3 = mesh.volume / 1000
+    print(f"Volume: {mesh.volume:.1f}mm3, PLA ~20% infill: ~{vol_cm3*1.24*0.45:.1f}g")
+
+    # --- CHECK 6: wall thickness -------------------------------------------
+    n = min(200, len(mesh.faces))
+    idx = np.random.default_rng(0).choice(len(mesh.faces), n, replace=False)
+    o, d = mesh.triangles_center[idx], -mesh.face_normals[idx]
+    try:
+        hl, hr, _ = mesh.ray.intersects_location(o+d*0.01, d)
+        if len(hl)>0:
+            dists = np.linalg.norm(hl - o[hr], axis=1)
+            print(f"Wall thickness: min={np.min(dists):.2f} median={np.median(dists):.2f}mm")
+            thin = np.sum(dists < 0.8)
+            if thin:
+                print(f"  warn: {thin} samples < 0.8mm (2-line min for 0.4mm nozzle)")
+    except Exception:
+        print("Wall thickness: skipped (ray engine unavailable)")
+
+    print(f"\nVERDICT: {'PASS' if ok else 'FAIL — DO NOT DELIVER'}")
+    return ok
+
+
+_AX = {"X": 0, "Y": 1, "Z": 2}
+
+
+def _chain(seg):
+    """Join (n,2,2) line segments into closed loops (pure numpy/dict; no networkx/shapely)."""
+    key = lambda p: (round(float(p[0]), 5), round(float(p[1]), 5))
+    nbr = {}
+    for a, b in seg:
+        ka, kb = key(a), key(b)
+        if ka == kb: continue
+        nbr.setdefault(ka, []).append(kb); nbr.setdefault(kb, []).append(ka)
+    seen, loops = set(), []
+    for start in nbr:
+        if start in seen: continue
+        path, cur, prev = [start], start, None
+        seen.add(start)
+        while True:
+            nxt = [n for n in nbr[cur] if n != prev and n not in seen]
+            if not nxt: break
+            prev, cur = cur, nxt[0]; seen.add(cur); path.append(cur)
+        if len(path) >= 8 and start in nbr[cur]:          # closed
+            loops.append(np.array(path))
+    return loops
+
+def _slice_holes(m, axis, max_step=0.25):
+    """Slice mesh perpendicular to `axis`; return clusters of closed circular inner loops.
+    Each cluster = one hole: center (u,v), diameter, levels it was seen at."""
+    a = _AX[axis]; u, v = (a + 1) % 3, (a + 2) % 3        # cyclic axes keep handedness
+    lo, hi = m.bounds[0][a], m.bounds[1][a]
+    n_slices = int(min(160, max(24, np.ceil((hi - lo) / max_step))))
+    step = (hi - lo) / n_slices
+    clusters = []
+    for i in range(n_slices):
+        z = lo + (i + 0.5) * step + 0.0137                # avoid exactly coplanar cuts
+        o = np.zeros(3); o[a] = z
+        nrm = np.zeros(3); nrm[a] = 1
+        seg = trimesh.intersections.mesh_plane(m, nrm, o)
+        if len(seg) == 0: continue
+        loops = _chain(seg[:, :, [u, v]])
+        info = []
+        for l in loops:
+            x, y = l[:, 0], l[:, 1]; x1, y1 = np.roll(x, -1), np.roll(y, -1)
+            cr = x * y1 - x1 * y; A = cr.sum() / 2
+            cx, cy = ((x + x1) * cr).sum() / (6 * A), ((y + y1) * cr).sum() / (6 * A)
+            P = np.hypot(x1 - x, y1 - y).sum()
+            info.append((abs(A), P, np.array([cx, cy]), l))
+        for i, (A, P, c, l) in enumerate(info):
+            # a void = loop nested inside an odd number of other loops
+            depth = sum(1 for j, (A2, _, _, l2) in enumerate(info)
+                        if j != i and A2 > A and MplPath(l2).contains_point(c))
+            if depth % 2 == 0 or A < 0.2 or 4 * np.pi * A / P**2 < 0.9: continue
+            d = 2 * np.sqrt(A / np.pi)
+            for k in clusters:
+                if np.linalg.norm(k["c"] - c) < 0.3 and abs(k["d"] - d) < 0.15:
+                    k["levels"].append(z); break
+            else:
+                clusters.append({"c": c, "d": d, "levels": [z]})
+    for k in clusters:
+        k["depth"] = (max(k["levels"]) - min(k["levels"])) + step
+        # open ends: cast a ray out of each end of the hole along the axis. Open = no hit, or the first
+        # hit is > 1.0 mm away (a blind end meets material immediately; a wall hole into a cavity does not).
+        e = np.zeros(3); e[a] = 1.0
+        rr = 0.6 * k["d"] / 2                                # sample inside the hole, not just on its axis:
+        offs = [(0, 0), (rr, 0), (-rr, 0), (0, rr), (0, -rr)]  # a stepped hole (counterbore) is open on-axis
+        def orgs(z):
+            out = []
+            for du, dv in offs:
+                p = np.zeros(3); p[u], p[v], p[a] = k["c"][0] + du, k["c"][1] + dv, z; out.append(p)
+            return np.array(out)
+        def is_open(z, direction):
+            O = orgs(z)
+            loc, ridx, _ = m.ray.intersects_location(O, np.tile(direction, (len(O), 1)))
+            if len(loc) == 0: return True
+            d = np.linalg.norm(loc - O[ridx], axis=1)
+            return bool(np.all(d > 1.0))
+        try:
+            k["open_lo"] = is_open(min(k["levels"]), -e)
+            k["open_hi"] = is_open(max(k["levels"]), e)
+        except Exception:                                   # no ray backend: fall back to slice coverage
+            k["open_lo"] = k["open_hi"] = (len(k["levels"]) * step >= 0.9 * (hi - lo))
+        k["through"] = k["open_lo"] and k["open_hi"]
+    return clusters, (u, v), step
+
+def assert_spec(path, spec):
+    """Check an exported STL against the requested spec. Returns True only if every line passes.
+    spec keys (all optional):
+      bbox=(x,y,z) tol=0.3        overall size in the STL's axes
+      volume=(lo,hi)              mm^3
+      bodies=1                    real bodies (volume > 1 mm^3); default 1
+      watertight=True             default True
+      holes=[{d, count, axis='Z', tol=0.15, through=True, depth=None,
+              at=[(u,v),...], pos_tol=0.3, origin='world'|'bbox_min'|'bbox_center'}]
+         axis Z -> (u,v)=(x,y); X -> (y,z); Y -> (z,x). Circular loops only (slots are ignored).
+      strict_holes=False          True: FAIL on any circular hole not listed in the spec
+      min_gap=(lo, hi)            multi-body parts: closest distance between any two bodies, mm
+                                  (print-in-place hinges/joints: use (0.25, 0.8); catches gaps that are really ~0)
+      holes[].open='+'|'-'        blind hole must open toward +axis ('+') or -axis ('-') only (top vs bottom)
+      sections=[{axis, at, extent:(w,h) and/or inner:(w,h), tol=0.5, rel=True}]
+         cross-section perpendicular to `axis` at height `at` (mm from bbox min if rel, else world).
+         extent = outer outline; inner = largest void (cavity, window, bore, recess). Use for lips,
+         pockets, rectangular/odd features that the circular-hole detector ignores.
+    """
+    m = trimesh.load(path, force="mesh")
+    ok, lines = True, []
+    def rep(good, msg):
+        nonlocal ok; ok &= bool(good); lines.append(f"{'PASS' if good else 'FAIL'}  {msg}")
+    tol = spec.get("tol", 0.3)
+    ext = m.bounds[1] - m.bounds[0]
+    if "bbox" in spec:
+        want = np.array(spec["bbox"], float)
+        rep(np.all(np.abs(ext - want) <= tol), f"bbox {ext.round(2).tolist()} vs {want.tolist()} (+/-{tol})")
+    rep(m.is_watertight == spec.get("watertight", True), f"watertight={m.is_watertight}")
+    real = [b for b in m.split(only_watertight=False) if b.volume > 1.0]
+    rep(len(real) == spec.get("bodies", 1), f"bodies={len(real)} vs {spec.get('bodies', 1)}")
+    if "min_gap" in spec:                                  # print-in-place / moving parts: closest distance between bodies
+        lo_g, hi_g = spec["min_gap"]
+        if len(real) < 2:
+            rep(False, "min_gap needs >= 2 bodies")
+        else:
+            best = (1e9, None)
+            for i in range(len(real)):
+                for j in range(len(real)):
+                    if i == j: continue
+                    _, d, _ = trimesh.proximity.closest_point(real[j], real[i].vertices)
+                    k = int(np.argmin(d))
+                    if d[k] < best[0]: best = (float(d[k]), real[i].vertices[k])
+            rep(lo_g <= best[0] <= hi_g, f"min gap between bodies {best[0]:.2f} mm at {np.round(best[1], 2).tolist()} (want {lo_g}-{hi_g})")
+    if "volume" in spec:
+        lo, hi = spec["volume"]; rep(lo <= m.volume <= hi, f"volume {m.volume:.0f} in [{lo},{hi}]")
+    used = set(); allc = {}
+    for h in spec.get("holes", []):
+        axis = h.get("axis", "Z")
+        if axis not in allc: allc[axis] = _slice_holes(m, axis)
+        cl, (u, v), step = allc[axis]
+        origin = {"world": np.zeros(3), "bbox_min": m.bounds[0], "bbox_center": m.bounds.mean(0)}[h.get("origin", "world")]
+        off = np.array([origin[u], origin[v]])
+        dtol = h.get("tol", 0.15); thr = h.get("through", True)
+        def okc(k):
+            if abs(k["d"] - h["d"]) > dtol: return False
+            if thr and not k["through"]: return False
+            if h.get("open") == "+" and not (k["open_hi"] and not k["open_lo"]): return False   # opens toward +axis only
+            if h.get("open") == "-" and not (k["open_lo"] and not k["open_hi"]): return False   # opens toward -axis only
+            if h.get("depth") is not None and abs(k["depth"] - h["depth"]) > max(0.5, 2 * step): return False
+            return True
+        cand = [i for i, k in enumerate(cl) if okc(k)]
+        label = f"holes d={h['d']} axis {axis}"
+        if "at" in h:
+            ptol = h.get("pos_tol", 0.3)
+            for pt in h["at"]:
+                tgt = np.array(pt, float) + off
+                hit = [i for i in cand if np.linalg.norm(cl[i]["c"] - tgt) <= ptol]
+                if hit:
+                    msg = f"{label} at {tuple(pt)} (found {(cl[hit[0]]['c'] - off).round(2).tolist()}, d={cl[hit[0]]['d']:.2f}, depth={cl[hit[0]]['depth']:.1f})"
+                else:
+                    near = sorted(cl, key=lambda k: np.linalg.norm(k["c"] - tgt))[:1]
+                    msg = f"{label} at {tuple(pt)} - " + (
+                        f"nearest circular loop at {(near[0]['c'] - off).round(2).tolist()} d={near[0]['d']:.2f} depth={near[0]['depth']:.1f} (through={near[0]['through']}) does not match"
+                        if near else "no circular holes found on this axis")
+                rep(hit, msg)
+                used.update(hit[:1])
+        if "count" in h or "at" not in h:
+            n = h.get("count", len(h.get("at", [])))
+            rep(len(cand) == n, f"{label}: found {len(cand)} expected {n}")
+            used.update(cand)
+        elif "count" not in h: pass
+    for s in spec.get("sections", []):
+        a = _AX[s.get("axis", "Z")]; u, v = (a + 1) % 3, (a + 2) % 3
+        z = s["at"] + (m.bounds[0][a] if s.get("rel", True) else 0.0)
+        seg = trimesh.intersections.mesh_plane(m, np.eye(3)[a], np.eye(3)[a] * z)
+        tag = f"section {s.get('axis','Z')}={z:.2f}"
+        if len(seg) == 0:
+            rep(False, f"{tag}: empty"); continue
+        st = s.get("tol", 0.5)
+        if "extent" in s:                                   # outer outline
+            pts = seg.reshape(-1, 3); got = (pts[:, u].max() - pts[:, u].min(), pts[:, v].max() - pts[:, v].min())
+            rep(abs(got[0] - s["extent"][0]) <= st and abs(got[1] - s["extent"][1]) <= st,
+                f"{tag} outline {got[0]:.2f} x {got[1]:.2f} vs {s['extent']} (+/-{st})")
+        if "inner" in s:                                    # largest void (cavity / window / bore) outline
+            loops = _chain(seg[:, :, [u, v]])
+            best = None
+            for i, l in enumerate(loops):
+                x, y = l[:, 0], l[:, 1]
+                A = abs((x * np.roll(y, -1) - np.roll(x, -1) * y).sum() / 2)
+                c = np.array([x.mean(), y.mean()])
+                depth = sum(1 for j, l2 in enumerate(loops) if j != i and MplPath(l2).contains_point(c)
+                            and abs((l2[:, 0] * np.roll(l2[:, 1], -1) - np.roll(l2[:, 0], -1) * l2[:, 1]).sum() / 2) > A)
+                if depth % 2 == 1 and (best is None or A > best[0]):
+                    best = (A, x.max() - x.min(), y.max() - y.min())
+            if best is None:
+                rep(False, f"{tag} inner void: none found")
+            else:
+                rep(abs(best[1] - s["inner"][0]) <= st and abs(best[2] - s["inner"][1]) <= st,
+                    f"{tag} inner void {best[1]:.2f} x {best[2]:.2f} vs {s['inner']} (+/-{st})")
+    if spec.get("strict_holes"):
+        for ax, (cl, _, _) in allc.items():
+            extra = [k for i, k in enumerate(cl) if i not in used and k["through"]]
+            rep(not extra, f"no unlisted through-holes on {ax}" + (f": {[(k['c'].round(1).tolist(), round(k['d'],2)) for k in extra]}" if extra else ""))
+    print("\n".join(lines)); print("SPEC", "PASS" if ok else "FAIL")
+    return ok
+
+
+def list_holes(path, axis="Z"):
+    """Describe the circular holes found along `axis` (use it to read an imported part before editing it)."""
+    m = trimesh.load(path, force="mesh")
+    cl, (u, v), step = _slice_holes(m, axis)
+    names = "XYZ"
+    out = []
+    for k in sorted(cl, key=lambda k: (round(k["c"][0], 1), round(k["c"][1], 1))):
+        row = dict(center=k["c"].round(3).tolist(), diameter=round(float(k["d"]), 3), depth=round(float(k["depth"]), 2),
+                   through=bool(k["through"]), opens=("+" if k["open_hi"] and not k["open_lo"] else "-" if k["open_lo"] and not k["open_hi"] else "both" if k["through"] else "closed"))
+        out.append(row)
+        print(f"hole d={row['diameter']} at ({names[u]},{names[v]})={row['center']} depth={row['depth']} through={row['through']} opens={row['opens']}")
+    if not out: print(f"no circular holes along {axis}")
+    return out
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(0 if analyze_printability(sys.argv[1]) else 1)

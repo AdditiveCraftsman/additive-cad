@@ -1,0 +1,18 @@
+{
+  "_comment": "Copy to printers.json (same folder) and list YOUR printers' usable build volume in mm. printers.json is git-ignored.",
+  "Generic Ender-3": [
+    220,
+    220,
+    250
+  ],
+  "Prusa MK4": [
+    250,
+    210,
+    220
+  ],
+  "Bambu Lab P1S": [
+    256,
+    256,
+    256
+  ]
+}

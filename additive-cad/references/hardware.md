@@ -1,0 +1,178 @@
+# Hardware Reference Library
+
+All dimensions in mm. Sources: official datasheets + community-verified measurements.
+**Verify critical dimensions against your actual boards (clones vary).**
+
+## Board Dimensions & Mounting Holes
+
+Origin convention: bottom-left corner of PCB, component side up.
+
+### Raspberry Pi 3 Model B Rev 1.2
+
+- PCB: 85.0 × 56.0 × 1.4mm
+- 4× M2.5 mounting holes (2.75mm diameter)
+- Hole spacing: 58.0mm × 49.0mm
+- Hole positions from bottom-left: (3.5, 3.5), (61.5, 3.5), (3.5, 52.5), (61.5, 52.5)
+- Max height top: 16mm (USB/Ethernet stack), bottom: 2.5mm (SD card)
+- GPIO: 2×20 pin header, 2.54mm pitch, along top edge
+- USB-A/Ethernet overhang right edge ~2mm
+- SD card slot protrudes ~2mm past left edge (bottom side)
+- Same hole pattern: Pi B+, Pi 2B, Pi 3B, Pi 3B+, Pi 4B
+
+### ESP32-CAM (AI-Thinker NA570)
+
+- PCB: 40.5 × 27.0 × ~1.0mm (total height with components: 12mm)
+- **NO mounting holes** — friction fit, clips, or cradle only
+- Pin header: 2×8 DIP, 2.54mm pitch, on both long edges
+- Row spacing: 22.86mm (0.9 inch) between pin rows
+- Camera FPC connector on top short edge (~24mm wide)
+- LED flash on top surface near camera
+- microSD slot on bottom surface
+- No USB — requires FTDI adapter or programmer board
+
+### NodeMCU V3 ESP8266 (LoLin CH340)
+
+- PCB: 58.0 × 32.0mm (LoLin variant; USB-C revisions exist, verify)
+- Amica variant: 49.0 × 26.0mm (narrower)
+- **NO mounting holes** — breadboard-straddling form factor
+- Pin header: 2×15, 2.54mm pitch
+- LoLin row spacing: 27.94mm (1.1 inch)
+- Amica row spacing: 22.86mm (0.9 inch)
+- USB connector on bottom short edge
+
+### ESP-01 / ESP-01S (ESP8266)
+
+- PCB: 24.8 × 14.3 × 3.0mm (total with pins: 11.2mm)
+- **NO mounting holes**
+- Pin header: 2×4 DIP, 2.54mm pitch, on one short edge
+- PCB antenna on opposite end — keep 10mm+ clearance from metal/walls
+- 3.3V only
+
+### Arduino UNO R3
+
+- PCB: 68.6 × 53.4 × 1.6mm
+- 4× mounting holes, 3.2mm diameter (M3 or UNC 4-40)
+- **NON-RECTANGULAR hole pattern** (Arduino's infamous design quirk)
+- Positions from bottom-left (USB on left, barrel jack bottom-left):
+  - (13.97, 2.54) — near power jack
+  - (15.24, 50.80) — near digital pins (VERY close to headers — skip if tight)
+  - (66.04, 7.62) — near analog pins
+  - (66.04, 35.56) — near ICSP header
+- Max height top: 11mm (USB-B connector)
+- USB-B overhangs left edge ~2mm
+- Practical: use 3 holes, skip the tight upper-left one
+
+### BTT SKR Mini E3 V3.0
+
+- PCB: 103.75 × 70.25 × 1.6mm
+- 4× M3 mounting holes at corners (same as Creality V4.2.x — drop-in replacement)
+- Heatsink clip protrudes ~4mm through bottom — need 4.5mm+ clearance underneath
+- Connectors: screw terminals (power/motors) on top edge, micro USB + SD on right edge
+- TFT connector on bottom edge
+
+### HC-SR04 Ultrasonic Sensor
+
+- PCB: 45.0 × 20.0 × 1.6mm
+- 2× M2 mounting holes, 40mm spacing (along length)
+- Two transducers: 16mm diameter each, protrude 12mm from PCB
+
+### 0.96" I2C OLED (SSD1306 128×64)
+
+- PCB: ~27 × 27mm (varies by manufacturer)
+- Display active area: 21.7 × 10.9mm
+- 2× M2 mounting holes, 23.5mm spacing
+- Pin header: 1×4 (GND, VCC, SCL, SDA), 2.54mm pitch
+
+---
+
+## Metric Fastener Reference (FDM-optimized)
+
+### Hole Diameters
+
+| Size | Tap (self-tap FDM) | Clearance | Close clearance |
+|------|-------------------|-----------|-----------------|
+| M2   | 1.6mm             | 2.2mm     | 2.1mm           |
+| M2.5 | 2.0mm             | 2.7mm     | 2.6mm           |
+| M3   | 2.5mm             | 3.2mm     | 3.1mm           |
+| M4   | 3.3mm             | 4.3mm     | 4.1mm           |
+
+### Counterbore Dimensions (ISO 4762 Socket Head)
+
+| Size | CB Diameter | CB Depth (head height) |
+|------|-------------|----------------------|
+| M2   | 4.4mm       | 2.0mm                |
+| M2.5 | 5.0mm       | 2.5mm                |
+| M3   | 6.0mm       | 3.0mm                |
+| M4   | 7.6mm       | 4.0mm                |
+
+### Nut Dimensions
+
+| Size | Width across flats | Nut height | Trap width (flats + 0.5mm) | Trap depth |
+|------|-------------------|-----------|---------------------------|-----------|
+| M2   | 4.0mm             | 1.6mm     | 4.5mm                     | 1.7mm     |
+| M2.5 | 5.0mm             | 2.0mm     | 5.5mm                     | 2.1mm     |
+| M3   | 5.5mm             | 2.4mm     | 6.0mm                     | 2.5mm     |
+| M4   | 7.0mm             | 3.2mm     | 7.5mm                     | 3.3mm     |
+
+### Heat-Set Insert Pockets
+
+| Size | Hole Diameter | Hole Depth | Insert Length |
+|------|--------------|-----------|--------------|
+| M2   | 3.2mm        | 3.5mm     | 3.0mm        |
+| M2.5 | 3.6mm        | 4.0mm     | 3.5mm        |
+| M3   | 4.0mm (Ruthex) / 4.7mm (Voron) | 5.8mm | 5.7mm |
+| M4   | 5.6mm        | 6.5mm     | 6.0mm        |
+
+---
+
+## FDM Design Rules
+
+| Parameter | Value |
+|-----------|-------|
+| Nozzle diameter | 0.4mm |
+| Min wall (2 perimeters) | 0.8mm |
+| Recommended wall (3 perimeters) | 1.2mm |
+| Structural wall (4 perimeters) | 1.6mm |
+| Press fit clearance | 0.1mm per side |
+| Snug fit clearance | 0.15mm per side |
+| Slip fit clearance | 0.3mm per side |
+| Loose fit clearance | 0.5mm per side |
+| Lid/box clearance | 0.3mm per side |
+| Safe overhang angle | 45° from vertical |
+| Max unsupported bridge | 10mm |
+| Min printable hole (practical) | 2.0mm diameter |
+| Min printable hole (absolute) | 0.8mm diameter |
+| Hole size compensation | OFF by default (model the stated nominal size); offer +0.1mm radius once, apply only if asked |
+| Embossed text min height | 0.6mm |
+| Debossed text min depth | 0.4mm |
+| Min readable font size (emboss/deboss) | 8mm |
+
+### Layer Height Options
+
+| Quality | Height | Use case |
+|---------|--------|----------|
+| Draft | 0.28mm | Fast prototypes, non-visible parts |
+| Standard | 0.20mm | Default for functional parts |
+| Quality | 0.12mm | Detailed parts, smooth surfaces |
+| Fine | 0.08mm | Maximum detail (very slow) |
+
+---
+
+## Printer Bed Constraints
+
+Build volumes live in `printers.json` at the skill root (copy `printers.example.json`).
+The printability gate checks every part against them. Use the usable volume you measured, not the
+marketing number (clips, wipe areas and probe offsets eat a few mm).
+
+
+---
+
+## Common Filament Properties
+
+| Material | Density (g/cm³) | Nozzle (°C) | Bed (°C) |
+|----------|----------------|-------------|----------|
+| PLA | 1.24 | 210 | 60 |
+| PETG | 1.27 | 235 | 80 |
+| ABS | 1.04 | 240 | 100 |
+| TPU | 1.21 | 225 | 50 |
+| ASA | 1.07 | 245 | 100 |

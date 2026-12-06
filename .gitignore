@@ -1,0 +1,15 @@
+# your own printer list and fit profiles
+additive-cad/printers.json
+profile_*.json
+# generated outputs
+*.stl
+*.step
+*.3mf
+runs/
+fit_coupons_out/
+coupons/
+__pycache__/
+*.pyc
+.venv*/
+venv/
+*.skill

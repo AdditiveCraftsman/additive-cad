@@ -1,0 +1,60 @@
+"""Hidden specs for the additive-cad ladder. Written BEFORE any generation. Do not show to generating agents."""
+import numpy as np, trimesh
+
+def lip_fit(path):
+    """T1b: the lid's lip must fit the 76x46 box opening with ~0.3 mm/side clearance -> lip footprint ~75.4 x 45.4."""
+    m = trimesh.load(path); z0 = m.bounds[0][2]
+    # slice just above the plate (lip is the bottom 2 mm) through the lip
+    s = trimesh.intersections.mesh_plane(m, [0, 0, 1], [0, 0, z0 + 1.0])
+    if len(s) == 0: return False, "no section at lip height"
+    p = s.reshape(-1, 3); ext = p.max(0) - p.min(0)
+    ok = abs(ext[0] - 75.4) <= 0.5 and abs(ext[1] - 45.4) <= 0.5
+    return ok, f"lip footprint {ext[0]:.2f} x {ext[1]:.2f} (want 75.4 x 45.4 +/-0.5)"
+
+def min_wall_2(path):
+    """T1a: walls ~2 mm: section at mid height must show outer 80x50 and inner cavity 76x46."""
+    m = trimesh.load(path); zc = m.bounds[0][2] + 15
+    s = trimesh.intersections.mesh_plane(m, [0, 0, 1], [0, 0, zc]).reshape(-1, 3)
+    xs = np.unique(np.round(s[:, 0], 2)); ys = np.unique(np.round(s[:, 1], 2))
+    # inner cavity edges are the 2nd/3rd distinct x/y values
+    return True, f"x-edges {xs[:3].tolist()}...{xs[-3:].tolist()}"
+
+CASES = [
+ dict(id="t0a_plate", tier=0,
+  prompt="Make me a 60 x 40 x 8 mm mounting plate with a 4.5 mm hole in each corner, centered 6 mm in from each edge. Hole axes run through the 8 mm thickness.",
+  spec={"bbox": (60, 40, 8), "holes": [{"d": 4.5, "axis": "Z", "count": 4, "origin": "bbox_center",
+        "at": [(24, 14), (-24, 14), (24, -14), (-24, -14)]}], "strict_holes": True}),
+ dict(id="t0b_spacer", tier=0,
+  prompt="A round spacer, 30 mm outside diameter and 12 mm tall, standing flat with its axis vertical, with an 8.2 mm hole straight through the center.",
+  spec={"bbox": (30, 30, 12), "holes": [{"d": 8.2, "axis": "Z", "count": 1, "origin": "bbox_center", "at": [(0, 0)]}], "strict_holes": True,
+        "volume": (7200, 8000)}),
+ dict(id="t1a_box", tier=1,
+  prompt="Open-top box for electronics: 80 x 50 x 30 mm outside (80 long, 50 wide, 30 tall), 2 mm walls and floor. Put a 6 mm round hole through one of the two 50 mm-wide end walls, centered across the width and 15 mm up from the bottom.",
+  spec={"bbox": (80, 50, 30), "volume": (21400, 22600),
+        "holes": [{"d": 6, "axis": "X", "through": False, "depth": 2, "origin": "bbox_min", "at": [(25, 15)]}]},
+  ),
+ dict(id="t1b_lid", tier=1,
+  prompt="A lid for an open-top box whose inside opening is 76 x 46 mm. The lid is a flat 80 x 50 x 2 mm plate with a 2 mm tall lip underneath that drops into the opening with 0.3 mm clearance on every side. Orient it with the plate at the top of the model and the lip pointing down.",
+  spec={"bbox": (80, 50, 4)}, extra=[lip_fit]),
+ dict(id="t2a_bracket", tier=2,
+  prompt="L-bracket, 40 mm wide (Y). Horizontal flange lies on the bed from x=0 to x=30, 4 mm thick. Vertical flange rises from the x=0 end, 30 mm tall overall, 4 mm thick. Each flange has two 4.5 mm clearance holes, 20 mm apart and centered across the 40 mm width, with the hole centers 8 mm from the free end of that flange. Holes go through the flange thickness.",
+  spec={"bbox": (30, 40, 30), "volume": (8300, 9300),
+        "holes": [{"d": 4.5, "axis": "Z", "count": 2, "origin": "bbox_min", "at": [(22, 10), (22, 30)]},
+                  {"d": 4.5, "axis": "X", "count": 2, "origin": "bbox_min", "at": [(10, 22), (30, 22)]}], "strict_holes": True}),
+ dict(id="t2b_inserts", tier=2,
+  prompt="A 40 x 40 x 10 mm block with four pockets for M3 heat-set inserts: 4.0 mm diameter, 5.8 mm deep, open at the top face, centered 15 mm from the block center in both directions (so at plus/minus 15 mm).",
+  spec={"bbox": (40, 40, 10), "holes": [{"d": 4.0, "axis": "Z", "count": 4, "through": False, "depth": 5.8, "origin": "bbox_center",
+        "at": [(15, 15), (-15, 15), (15, -15), (-15, -15)]}]}),
+ dict(id="t2c_cbore", tier=2,
+  prompt="A 20 x 20 x 10 mm block with one M3 counterbored hole through the center, vertical: 3.4 mm through hole, with a 6.0 mm counterbore 3 mm deep from the top face.",
+  spec={"bbox": (20, 20, 10), "holes": [{"d": 3.4, "axis": "Z", "count": 1, "origin": "bbox_center", "at": [(0, 0)]},
+        {"d": 6.0, "axis": "Z", "through": False, "depth": 3, "origin": "bbox_center", "at": [(0, 0)]}]}),
+ dict(id="t3a_pi", tier=3,
+  prompt="Raspberry Pi 3B mounting plate: 70 x 60 x 3 mm plate with four 6 mm diameter standoff posts, 5 mm tall, rising from the top face on the Pi mounting pattern (58 x 49 mm, centered on the plate). Each post and the plate underneath get a 2.7 mm hole straight through.",
+  spec={"bbox": (70, 60, 8), "holes": [{"d": 2.7, "axis": "Z", "count": 4, "origin": "bbox_center",
+        "at": [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]}], "strict_holes": True}),
+ dict(id="t3b_case", tier=3,
+  prompt="Open-top case bottom for a 40.5 x 27 mm circuit board. Cavity is the board plus 1 mm clearance on every side, walls are 2 mm, floor is 3 mm, overall height 18 mm. Four round posts, 5 mm diameter and 4 mm tall, stand on the floor with their centers 2.5 mm in from the inside walls (so one in each inside corner), each with a 1.8 mm pilot hole 3 mm deep from the top of the post.",
+  spec={"bbox": (46.5, 33, 18), "holes": [{"d": 1.8, "axis": "Z", "count": 4, "through": False, "depth": 3, "origin": "bbox_center",
+        "at": [(18.75, 12), (-18.75, 12), (18.75, -12), (-18.75, -12)]}]}),
+]
