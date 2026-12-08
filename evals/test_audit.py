@@ -1,0 +1,239 @@
+"""Behavioral oracles for the additive-cad engineering audit. Run with python -I.
+
+All geometry is in millimetres. Red tests indicate a disagreement with the
+stated contract. No fixtures or printer profiles are written to the checkout.
+"""
+import contextlib
+import io
+import json
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from build123d import Box, Cylinder, Pos, Rot, export_stl
+import trimesh
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "additive-cad" / "scripts"))
+sys.path.insert(0, str(ROOT / "evals"))
+import gates
+import fit_calibrate
+from specs import CASES
+
+
+def box(extents, center=(0, 0, 0)):
+    mesh = trimesh.creation.box(extents=extents)
+    mesh.apply_translation(center)
+    return mesh
+
+
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.path = self.tmp / "part.stl"
+        self.bed = self.tmp / "bed.json"
+        self.set_bed((100, 100, 100))
+        env = patch.dict(os.environ, {
+            "ADDITIVE_CAD_PRINTERS": str(self.bed),
+            "ADDITIVE_CAD_ROOT": str(ROOT / "additive-cad"),
+        })
+        env.start()
+        self.addCleanup(env.stop)
+
+    def set_bed(self, dimensions):
+        self.bed.write_text(json.dumps({"fixture": dimensions}), encoding="utf-8")
+
+    def mesh(self, *pieces):
+        trimesh.util.concatenate(pieces).export(self.path)
+
+    def solid(self, part):
+        export_stl(part, str(self.path))
+
+    def verdict(self, expected, function, *args):
+        transcript = io.StringIO()
+        with contextlib.redirect_stdout(transcript):
+            actual = function(str(self.path), *args)
+        self.assertEqual(actual, expected, transcript.getvalue())
+
+    def test_control_single_cube(self):
+        self.mesh(box((10, 10, 10)))
+        self.verdict(True, gates.analyze_printability)
+        self.verdict(True, gates.assert_spec, {"bodies": 1})
+
+    def test_body_print_gate_disconnected_half_mm_cube(self):
+        self.mesh(box((10, 10, 10)), box((0.5, 0.5, 0.5), (8, 0, 0)))
+        self.verdict(False, gates.analyze_printability)
+
+    def test_body_spec_counts_two_closed_solids(self):
+        self.mesh(box((10, 10, 10)), box((0.5, 0.5, 0.5), (8, 0, 0)))
+        self.verdict(True, gates.assert_spec, {"bodies": 2})
+
+    def test_body_single_unit_cube(self):
+        self.mesh(box((1, 1, 1)))
+        self.verdict(True, gates.analyze_printability)
+
+    def test_body_inverted_detached_shell(self):
+        component = box((3, 3, 3), (8, 0, 0))
+        component.invert()
+        self.mesh(box((10, 10, 10)), component)
+        self.verdict(False, gates.assert_spec, {"bodies": 1})
+
+    def test_control_blind_top(self):
+        self.solid(Box(20, 20, 10) - Pos(0, 0, 4) * Cylinder(2, 4))
+        hole = {"d": 4, "through": False, "open": "+", "depth": 3, "count": 1}
+        self.verdict(True, gates.assert_spec, {"holes": [hole]})
+        self.verdict(False, gates.assert_spec, {"holes": [dict(hole, open="-")]})
+
+    def opposed_pockets(self):
+        # The two cuts occupy z=[2,5] and [-5,-2], with a 4 mm solid web.
+        self.solid(Box(20, 20, 10) - Pos(0, 0, 4) * Cylinder(2, 4)
+                   - Pos(0, 0, -4) * Cylinder(2, 4))
+
+    def test_blind_web_blocks_through_path(self):
+        self.opposed_pockets()
+        self.verdict(False, gates.assert_spec, {"holes": [{"d": 4, "count": 1}]})
+
+    def test_blind_list_distinguishes_opposite_pockets(self):
+        self.opposed_pockets()
+        holes = gates.list_holes(str(self.path))
+        self.assertEqual(sorted(h["opens"] for h in holes), ["+", "-"], holes)
+        for hole in holes:
+            self.assertAlmostEqual(hole["depth"], 3, delta=0.25)
+
+    def test_t2b_rejects_pockets_open_on_bottom(self):
+        block = Box(40, 40, 10)
+        for x in (-15, 15):
+            for y in (-15, 15):
+                block -= Pos(x, y, -2.2) * Cylinder(2, 6)  # bottom up to z=0.8
+        self.solid(block)
+        case = next(c for c in CASES if c["id"] == "t2b_inserts")
+        self.verdict(False, gates.assert_spec, case["spec"])
+
+    def test_control_extra_z_hole_detected(self):
+        self.solid(Box(24, 24, 10) - Cylinder(2, 15) - Pos(7, 0, 0) * Cylinder(1, 15))
+        self.verdict(False, gates.assert_spec,
+                     {"holes": [{"d": 4, "count": 1}], "strict_holes": True})
+
+    def test_strict_empty_list(self):
+        self.solid(Box(20, 20, 10) - Cylinder(2, 15))
+        self.verdict(False, gates.assert_spec, {"holes": [], "strict_holes": True})
+
+    def cross_axis_holes(self):
+        self.solid(Box(24, 24, 12) - Pos(0, -6, 0) * Cylinder(2, 16)
+                   - Pos(0, 6, 0) * Rot(Y=90) * Cylinder(1.5, 30))
+
+    def test_strict_unlisted_x_axis(self):
+        self.cross_axis_holes()
+        self.verdict(False, gates.assert_spec,
+                     {"holes": [{"d": 4, "count": 1}], "strict_holes": True})
+
+    def test_strict_axis_local_indices(self):
+        self.cross_axis_holes()
+        # Explicitly inspect X with a negative spec. Both axes have cluster 0.
+        holes = [{"d": 4, "count": 1}, {"axis": "X", "d": 8, "count": 0}]
+        self.verdict(False, gates.assert_spec, {"holes": holes, "strict_holes": True})
+
+    def test_two_location_tolerances_cannot_reuse_one_hole(self):
+        self.solid(Box(24, 20, 10) - Cylinder(1, 15) - Pos(8, 0, 0) * Cylinder(1, 15))
+        # Both requested holes can physically coexist. Only one observed hole
+        # falls in their intersecting position tolerances; the other is 8 mm away.
+        hole = {"d": 2, "count": 2, "at": [(-1.5, 0), (1.5, 0)], "pos_tol": 1.6}
+        self.verdict(False, gates.assert_spec, {"holes": [hole], "strict_holes": True})
+
+    def test_control_bed_allows_yaw(self):
+        self.set_bed((10, 25, 25))
+        self.mesh(box((20, 8, 4)))
+        self.verdict(True, gates.analyze_printability)
+
+    def test_control_strict_unperforated_block(self):
+        self.solid(Box(20, 20, 10))
+        self.verdict(True, gates.assert_spec, {"holes": [], "strict_holes": True})
+
+    def test_bed_preserves_exported_z(self):
+        self.set_bed((10, 10, 25))
+        self.mesh(box((20, 8, 4)))
+        self.verdict(False, gates.analyze_printability)
+
+    def test_bed_accepts_flat_part(self):
+        self.set_bed((25, 10, 5))
+        self.mesh(box((20, 8, 4)))
+        self.verdict(True, gates.analyze_printability)
+
+    def gap(self, expected):
+        self.verdict(expected, gates.assert_spec, {"bodies": 2, "min_gap": (0.25, 0.8)})
+
+    def test_control_aligned_gap(self):
+        for gap, expected in [(0.4, True), (0.01, False)]:
+            with self.subTest(gap=gap):
+                self.mesh(box((3, 2, 1)), box((3, 2, 1), (0, 0, 1 + gap)))
+                self.gap(expected)
+
+    def crossing_bars(self, length, gap):
+        self.mesh(box((length, 2, 1)), box((2, length, 1), (0, 0, 1 + gap)))
+
+    def test_gap_excludes_thin_clearance(self):
+        self.crossing_bars(3, 0.01)
+        self.gap(False)
+
+    def test_gap_accepts_known_clearance(self):
+        self.crossing_bars(10, 0.4)
+        self.gap(True)
+
+    def test_gap_excludes_intersection(self):
+        self.crossing_bars(3, -0.1)
+        self.gap(False)
+
+    def test_snap_box_changes_when_lip_projection_changes(self):
+        reference = ROOT / "additive-cad" / "references" / "snapfit.md"
+        blocks = re.findall(r"```python\n(.*?)```", reference.read_text(encoding="utf-8"), re.S)
+        generator, = [block for block in blocks if "def generate_snap_lid(" in block]
+        namespace = {"__name__": "audit_snap_template"}
+        exec(generator, namespace)
+        build = namespace["generate_snap_lid"]
+        pla, _ = build(60, 45, 30, material="PLA")
+        petg, _ = build(60, 45, 30, material="PETG")
+        # At fixed dimensions/count, increasing lip projection must add box material.
+        self.assertGreater(petg.volume, pla.volume + 1e-5,
+                           f"PLA {pla.volume:.6f}, PETG {petg.volume:.6f} mm3")
+
+    def test_calibration_rejects_nonfinite_measurements(self):
+        measurements = self.tmp / "measurements.csv"
+        measurements.write_text("hole,3,measured_mm,nan\nhole,4,measured_mm,nan\n"
+                                "hole,5,measured_mm,nan\n", encoding="utf-8")
+        try:
+            profile = fit_calibrate.calibrate(measurements)
+        except ValueError:
+            return
+        self.assertIsNone(profile["hole"], profile)
+
+    def test_grader_accounts_for_missing_selected_case(self):
+        result = subprocess.run([sys.executable, "-I", str(ROOT / "evals" / "grade.py"),
+                                 str(self.tmp), "t0a_plate"], capture_output=True, text=True)
+        rows = json.loads((self.tmp / "grades.json").read_text())
+        self.assertEqual([r["id"] for r in rows], ["t0a_plate"], result.stdout)
+        self.assertFalse(rows[0]["delivered"])
+
+    def test_grader_rejects_invalid_step(self):
+        case = self.tmp / "t0a_plate"
+        case.mkdir()
+        plate = Box(60, 40, 8)
+        for x in (-24, 24):
+            for y in (-14, 14):
+                plate -= Pos(x, y, 0) * Cylinder(2.25, 12)
+        export_stl(plate, str(case / "t0a_plate.stl"))
+        (case / "t0a_plate.step").write_bytes(b"")
+        subprocess.run([sys.executable, "-I", str(ROOT / "evals" / "grade.py"),
+                        str(self.tmp), "t0a_plate"], capture_output=True)
+        row, = json.loads((self.tmp / "grades.json").read_text())
+        self.assertFalse(row["delivered"] and row["valid"], row)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
