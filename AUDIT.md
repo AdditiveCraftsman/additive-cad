@@ -269,3 +269,18 @@ The rectangular T1a enclosure grader now compares the exported STL against two s
 | Reference and control deliveries | 15/15 passed. [Local grades](runs/whole-enclosure-grades.txt) |
 
 The envelopes describe the rectangular T1a model. They use the STL geometry and the existing tolerances. Geometry below numerical resolution and printed defects remain outside the check.
+
+## Follow-up verification — lid plate and lip fit
+
+The T1b lid grader now checks the flat plate and underside lip as separate 2.00 ± 0.25 mm layers. Required material forms a full plate near the top face. The permitted envelope limits the flange depth and keeps the lip inside a centred 75.4 × 45.4 mm footprint with ±0.25 mm at each edge. A solid comparison detects material outside that envelope at any height. Two lip sections check that the footprint reaches its expected edges, and both hollow and solid lips are allowed.
+
+The previous single-section check accepted a 1 mm plate over a 3 mm lip and a lip offset by 1 mm. The revised check rejects both. It also rejects a protrusion between the two sampled sections. [Baseline reproduction](runs/lid-baseline.txt)
+
+| Check | Observed result |
+|---|---|
+| Targeted lid cases | 3/3 passed, covering hollow and solid lips, translated fixtures, thickness at both limits, thin and thick plates, off-centre fit, and a between-section protrusion. |
+| Original regression suite | 29/29 passed. [Local transcript](runs/lid-regression.txt) |
+| Adversarial suite | 81/81 passed. [Local transcript](runs/lid-audit.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/lid-grades.txt) |
+
+The envelope checks every part of the exported rectangular lid for excess material. Verification of the lip reaching its required footprint remains section-based. Physical fit against a printed enclosure has not been measured.

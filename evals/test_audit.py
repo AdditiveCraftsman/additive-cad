@@ -698,6 +698,46 @@ class AuditTests(unittest.TestCase):
         detail = self.verdict(False, gates.assert_spec, case["spec"])
         self.assertIn("found 2 expected 1", detail)
 
+    def lid_fixture(self, plate=2.0, shift=0.0, hollow=False):
+        lip_height = 4 - plate
+        lip = Pos(shift, 0, lip_height / 2) * Box(75.4, 45.4, lip_height)
+        if hollow:
+            lip -= Pos(shift, 0, lip_height / 2) * Box(71.4, 41.4, 2 * lip_height)
+        return lip + Pos(0, 0, 4 - plate / 2) * Box(80, 50, plate)
+
+    def test_lid_grader_accepts_solid_and_hollow_lips(self):
+        from specs import lid_fit
+
+        for plate, hollow in ((2.0, False), (2.0, True), (1.75, True), (2.25, True)):
+            with self.subTest(plate=plate, hollow=hollow):
+                self.solid(Pos(5, -8, 12) * self.lid_fixture(plate=plate, hollow=hollow))
+                valid, detail = lid_fit(self.path)
+                self.assertTrue(valid, detail)
+
+    def test_lid_grader_rejects_wrong_plate_height_and_off_center_lip(self):
+        from specs import lid_fit
+
+        case = next(candidate for candidate in CASES if candidate["id"] == "t1b_lid")
+        self.assertIn(lid_fit, case["extra"])
+        for options, reason in [({"plate": 1}, "missing plate material"),
+                                ({"plate": 2.7}, "outside the plate/lip envelope"),
+                                ({"shift": 1}, "outside its centred footprint tolerance")]:
+            with self.subTest(options=options):
+                self.solid(self.lid_fixture(**options))
+                self.verdict(True, gates.assert_spec, case["spec"])
+                valid, detail = lid_fit(self.path)
+                self.assertFalse(valid, detail)
+                self.assertIn(reason, detail)
+
+    def test_lid_grader_rejects_lip_protrusion_between_sections(self):
+        from specs import lid_fit
+
+        self.solid(self.lid_fixture() + Pos(37.9, 6, 0.9) * Box(0.6, 0.8, 0.2))
+        valid, detail = lid_fit(self.path)
+        self.assertFalse(valid, detail)
+        self.assertIn("outside the plate/lip envelope", detail)
+        self.assertNotIn("lip section at Z=", detail)
+
     def grade(self, *cases):
         return subprocess.run([sys.executable, "-X", "utf8", "-I", str(ROOT / "evals" / "grade.py"),
                                str(self.tmp), *cases], capture_output=True, text=True, encoding="utf-8")

@@ -4,15 +4,61 @@ from itertools import product
 import numpy as np
 import trimesh
 
-def lip_fit(path):
-    """T1b: the lid's lip must fit the 76x46 box opening with ~0.3 mm/side clearance -> lip footprint ~75.4 x 45.4."""
-    m = trimesh.load(path); z0 = m.bounds[0][2]
-    # slice just above the plate (lip is the bottom 2 mm) through the lip
-    s = trimesh.intersections.mesh_plane(m, [0, 0, 1], [0, 0, z0 + 1.0])
-    if len(s) == 0: return False, "no section at lip height"
-    p = s.reshape(-1, 3); ext = p.max(0) - p.min(0)
-    ok = abs(ext[0] - 75.4) <= 0.5 and abs(ext[1] - 45.4) <= 0.5
-    return ok, f"lip footprint {ext[0]:.2f} x {ext[1]:.2f} (want 75.4 x 45.4 +/-0.5)"
+def lid_fit(path):
+    """Check T1b plate and lip heights, centring and fit in the opening."""
+    from manifold3d import Error, Manifold
+    from gates import _manifold
+
+    mesh = trimesh.load_mesh(path)
+    if not mesh.is_volume:
+        return False, "lid comparison needs a closed positive-volume mesh"
+    origin = mesh.bounds[0]
+    width, depth, height = (float(value) for value in mesh.extents)
+    delivered = _manifold(mesh).translate(tuple(-origin))
+    if delivered.status() != Error.NoError or delivered.is_empty():
+        return False, f"cannot compare lid solid: {delivered.status()}"
+
+    # The flange is the plate underside and the top of the lip. Bound its
+    # height from both faces so each of the two heights is within tolerance.
+    flange_low = max(1.75, height - 2.25)
+    flange_high = min(2.25, height - 1.75)
+    if flange_low > flange_high:
+        return False, "lid height cannot fit both 2.00 ± 0.25 mm layers"
+    required_plate = Manifold.cube((width, depth, height - flange_high)).translate((0, 0, flange_high))
+    allowed_plate = Manifold.cube((width, depth, height - flange_low)).translate((0, 0, flange_low))
+
+    lip = np.array((75.4, 45.4))
+    center = np.array((width, depth)) / 2
+    tolerance = 0.25
+    lower, upper = center - lip / 2, center + lip / 2
+    limit = lip + 2 * tolerance
+    allowed_lip = Manifold.cube((*limit, flange_low)).translate((*(lower - tolerance), 0))
+    missing = required_plate - delivered
+    excess = delivered - (allowed_plate + allowed_lip)
+    if any(region.status() != Error.NoError for region in (missing, excess)):
+        return False, "lid solid comparison failed"
+    problems = []
+    for label, region in (("missing plate material", missing), ("material outside the plate/lip envelope", excess)):
+        if region.volume() > 1e-5:
+            bounds = [round(value, 3) for value in region.bounding_box()]
+            problems.append(f"{label}: {region.volume():.4g} mm³, local bounds {bounds}")
+
+    # Permit both hollow and solid lips. Check that their footprint reaches
+    # all four expected edges low on the lip and near the flange.
+    for z in (0.35, 1.4):
+        segments = trimesh.intersections.mesh_plane(mesh, [0, 0, 1], origin + [0, 0, z])
+        if not len(segments):
+            problems.append(f"no lip section at Z={z:g} mm")
+            continue
+        points = segments.reshape(-1, 3)[:, :2] - origin[:2]
+        section = np.array([points.min(axis=0), points.max(axis=0)])
+        if np.any(np.abs(section - [lower, upper]) > tolerance):
+            problems.append(f"lip section at Z={z:g} mm outside its centred footprint tolerance: "
+                            f"{section.round(3).tolist()}")
+    if problems:
+        return False, " | ".join(problems)
+    return True, "plate and lip height envelopes, centred lip sections"
+
 
 def enclosure_thickness(path):
     """Measure the two walls on each horizontal axis and the open-top floor."""
@@ -121,7 +167,7 @@ CASES = [
         "strict_holes": True}, extra=[enclosure_thickness, enclosure_solid]),
  dict(id="t1b_lid", tier=1,
   prompt="A lid for an open-top box whose inside opening is 76 x 46 mm. The lid is a flat 80 x 50 x 2 mm plate with a 2 mm tall lip underneath that drops into the opening with 0.3 mm clearance on every side. Orient it with the plate at the top of the model and the lip pointing down.",
-  spec={"bbox": (80, 50, 4)}, extra=[lip_fit]),
+  spec={"bbox": (80, 50, 4)}, extra=[lid_fit]),
  dict(id="t2a_bracket", tier=2,
   prompt="L-bracket, 40 mm wide (Y). Horizontal flange lies on the bed from x=0 to x=30, 4 mm thick. Vertical flange rises from the x=0 end, 30 mm tall overall, 4 mm thick. Each flange has two 4.5 mm clearance holes, 20 mm apart and centered across the 40 mm width, with the hole centers 8 mm from the free end of that flange. Holes go through the flange thickness.",
   spec={"bbox": (30, 40, 30), "volume": (8300, 9300),
