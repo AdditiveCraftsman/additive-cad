@@ -116,12 +116,10 @@ Origin convention: bottom-left corner of PCB, component side up.
 
 ### Heat-Set Insert Pockets
 
-| Size | Hole Diameter | Hole Depth | Insert Length |
-|------|--------------|-----------|--------------|
-| M2   | 3.2mm        | 3.5mm     | 3.0mm        |
-| M2.5 | 3.6mm        | 4.0mm     | 3.5mm        |
-| M3   | 4.0mm (Ruthex) / 4.7mm (Voron) | 5.8mm | 5.7mm |
-| M4   | 5.6mm        | 6.5mm     | 6.0mm        |
+Select the exact insert model before sizing the pocket and boss. The
+[heat-set insert template](threads.md#heat-set-insert-pocket-template) lists supported Ruthex models,
+including separate standard and short M3 and M4 variants. Use the manufacturer's installation bore and
+minimum wall thickness for the selected model. [Ruthex RX-series datasheet, page 1](https://www.igo3d.com/mediafiles/Sonstiges/Ruthex/ruthex_Datenblatt_RX-Serie.pdf#page=1)
 
 ---
 

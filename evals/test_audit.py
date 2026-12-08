@@ -381,6 +381,53 @@ class AuditTests(unittest.TestCase):
                 actual, detail = hinge_gap({"hinge": self.path})
                 self.assertEqual(actual, expected, detail)
 
+    def insert_template(self):
+        reference = ROOT / "additive-cad" / "references" / "threads.md"
+        blocks = re.findall(r"```python\n(.*?)```", reference.read_text(encoding="utf-8"), re.S)
+        block, = [block for block in blocks if "def make_insert_pocket(" in block]
+        scope = {}
+        exec("from build123d import *", scope)
+        exec(block, scope)
+        return scope["make_insert_pocket"]
+
+    def test_insert_cutters_match_rx_datasheet(self):
+        make_pocket = self.insert_template()
+        # Ruthex RX-series datasheet d3 and minimum drilling depth L + 1.
+        expected = {
+            ("M2", "ruthex"): (3.2, 5.0),
+            ("M2.5", "ruthex"): (4.0, 6.7),
+            ("M3", "ruthex"): (4.0, 6.7),
+            ("M3", "ruthex_short"): (4.0, 5.0),
+            ("M3", "voron"): (4.4, 5.0),
+            ("M4", "ruthex"): (5.6, 9.1),
+            ("M4", "ruthex_short"): (5.6, 5.0),
+        }
+        for params, (diameter, depth) in expected.items():
+            with self.subTest(params=params):
+                cutter = make_pocket(*params)
+                bounds = cutter.bounding_box()
+                for actual, wanted in zip(bounds.size, (diameter, diameter, depth)):
+                    self.assertAlmostEqual(actual, wanted)
+                self.assertAlmostEqual(bounds.min.Z, -depth / 2)
+                self.assertAlmostEqual(bounds.max.Z, depth / 2)
+
+    def test_insert_cutters_reject_unsupported_variants(self):
+        make_pocket = self.insert_template()
+        for params in (("M4", "voron"), ("M4", "typo"), ("M2", "ruthex_short"), ("M5", "ruthex")):
+            with self.subTest(params=params), self.assertRaisesRegex(ValueError, "unsupported insert"):
+                make_pocket(*params)
+
+    def test_insert_standard_m4_creates_top_opening_and_leaves_floor(self):
+        cutter = self.insert_template()("M4")
+        part = Box(20, 20, 14) - Pos(0, 0, 7 - 9.1 / 2) * cutter
+        self.assertFalse(part.is_inside((0, 0, -2.09)))
+        self.assertTrue(part.is_inside((0, 0, -2.11)))
+        self.assertTrue(part.is_inside((2.81, 0, 0)))
+        self.solid(part)
+        self.verdict(True, gates.assert_spec, {
+            "holes": [{"d": 5.6, "depth": 9.1, "open": "+", "count": 1}],
+        })
+
     def snap_generator(self):
         reference = ROOT / "additive-cad" / "references" / "snapfit.md"
         blocks = re.findall(r"```python\n(.*?)```", reference.read_text(encoding="utf-8"), re.S)

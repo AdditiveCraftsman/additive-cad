@@ -103,28 +103,37 @@ def make_nut_trap(screw_size="M3", depth=None):
 
 ## Heat-Set Insert Pocket Template
 
+Match the insert model on the packaging. The cutter uses the installation bore diameter d3 and the
+minimum blind depth of insert length plus 1 mm from the Ruthex drawing. Check the same drawing's minimum
+wall thickness and leave a floor below a blind pocket. The cutter is centred at Z = 0. To put its opening on
+a top face, place the cutter centre half its depth below that face. [Ruthex RX-series datasheet, page 1](https://www.igo3d.com/mediafiles/Sonstiges/Ruthex/ruthex_Datenblatt_RX-Serie.pdf#page=1)
+
 ```python
 def make_insert_pocket(screw_size="M3", style="ruthex"):
-    """
-    Create a heat-set insert pocket.
-    Returns a Part to boolean-subtract from your design.
-    
-    style: "ruthex" (standard) or "voron" (wider)
-    """
-    INSERT_SPECS = {
-        "M2":   {"ruthex_d": 3.2, "depth": 3.5},
-        "M2.5": {"ruthex_d": 3.6, "depth": 4.0},
-        "M3":   {"ruthex_d": 4.0, "voron_d": 4.7, "depth": 5.8},
-        "M4":   {"ruthex_d": 5.6, "depth": 6.5},
+    """Return a centred blind-pocket cutter for the selected Ruthex insert."""
+    # Ruthex model, installation bore d3, insert length L (in mm).
+    inserts = {
+        ("M2", "ruthex"): ("RX-M2x4", 3.2, 4.0),
+        ("M2.5", "ruthex"): ("RX-M2.5x5.7", 4.0, 5.7),
+        ("M3", "ruthex"): ("RX-M3x5.7", 4.0, 5.7),
+        ("M3", "ruthex_short"): ("RX-M3Sx4.0", 4.0, 4.0),
+        ("M3", "voron"): ("RX-M3x5x4", 4.4, 4.0),
+        ("M4", "ruthex"): ("RX-M4x8.1", 5.6, 8.1),
+        ("M4", "ruthex_short"): ("RX-M4Sx4.0", 5.6, 4.0),
     }
-    spec = INSERT_SPECS[screw_size]
-    d = spec.get(f"{style}_d", spec["ruthex_d"])
-    
+    key = (screw_size, style)
+    if key not in inserts:
+        choices = ", ".join(model for model, _, _ in inserts.values())
+        raise ValueError(f"unsupported insert {screw_size!r} / {style!r}. Supported models: {choices}")
+    _, bore, length = inserts[key]
     with BuildPart() as pocket:
-        Cylinder(radius=d/2, height=spec["depth"])
-    
+        Cylinder(radius=bore / 2, height=length + 1, align=(Align.CENTER, Align.CENTER, Align.CENTER))
     return pocket.part
 ```
+
+Use `make_insert_pocket("M4", "ruthex_short")` for the 4.0 mm short insert. The `"voron"` style selects the
+listed Ruthex M3 model. For another vendor or variant, use its own installation drawing. Printed bore size
+and insert fit depend on the printer and material.
 
 ---
 

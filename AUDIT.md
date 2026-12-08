@@ -209,3 +209,15 @@ The box has wall slots around each beam and a fused root below the free span. A 
 | Adversarial suite | 63/63 passed. The last previously failing assertion, on the absent material-dependent hook, now passes. [Local transcript](runs/snap-audit.txt) |
 
 The rigid-lift probe verifies engagement only. Printed insertion and release force, repeated-use durability, and print support choices remain unverified. Print the lid with its outer face on the bed and leave space outside each beam for deflection.
+
+## Follow-up verification — heat-set insert pocket dimensions
+
+The Ruthex RX-series drawing gives the installation bore d3 and a minimum drilling depth of insert length plus 1 mm. The legacy M4 cutter measured Ø5.6 × 6.5 mm for both the standard and requested short styles. The corrected standard RX-M4x8.1 cutter measures Ø5.6 × 9.1 mm. The distinct short RX-M4Sx4.0 cutter measures Ø5.6 × 5.0 mm. The supported M2, M2.5, M3 and M3 Voron cutter dimensions were also reconciled to their exact models. Unknown combinations now raise an error instead of substituting another insert. [Ruthex RX-series datasheet, page 1](https://www.igo3d.com/mediafiles/Sonstiges/Ruthex/ruthex_Datenblatt_RX-Serie.pdf#page=1)
+
+| Check | Observed result |
+|---|---|
+| Insert controls | 3/3 passed. All seven cutter envelopes matched the drawing and depth rule. Unsupported combinations failed. The standard M4 fixture exported with the specified top opening and a solid pocket floor. |
+| Original regression suite | 29/29 passed. [Local transcript](runs/insert-regression.txt) |
+| Adversarial suite | 66/66 passed. [Local transcript](runs/insert-audit.txt) |
+
+The existing T2b evaluation still measures the dimensions explicitly requested in its prompt. Nominal cutter dimensions have been checked in CAD and STL. Installed fit, temperature, pull-out strength and dimensional compensation still require printed samples.
