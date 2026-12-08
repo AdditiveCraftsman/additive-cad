@@ -156,3 +156,17 @@ Strict mode now scans X, Y and Z even when the hole list is empty or omitted. Th
 | Published Pi wall plate | Isolated rebuild passed all eight location checks, all three strict-axis checks and printability. [Local transcript](runs/strict-pi.txt) |
 
 All-axis mode still uses the existing circular-hole detector and its sampling limits. Angled bores, slots and other non-circular openings require separate geometric checks. Blind openings can be constrained with explicit hole requirements.
+
+## Follow-up verification — printer bed fit
+
+The gate compares the STL's exported height with the configured build Z. It tests the XY footprint as exported and after a 90° turn about Z, reports the applicable orientation, and checks each configured printer independently. The quarter-turn preserves build Z for bed contact and overhang reporting.
+
+| Check | Observed result |
+|---|---|
+| Bed-fit fixtures | 5/5 passed. The 20 × 8 × 4 mm part fails on a 10 × 10 × 25 mm printer and fits a 25 × 10 × 5 mm printer as exported. A translated copy fits an 8 × 20 × 4 mm printer at exactly 90°. A 20 mm tall part fails a 5 mm build Z. A mixed printer list passes when one printer fits. |
+| Original regression suite | 29/29 passed. [Local transcript](runs/bed-regression.txt) |
+| Adversarial suite | 46/50 passed, four previous failures, exit 1. Both original bed failures and the two new tests passed. [Local transcript](runs/bed-audit.txt) |
+| Reference and lower-tier cases | 6/6 and 9/9 passed. [Reference grades](runs/bed-truth.txt) · [Lower-tier grades](runs/bed-lower.txt) |
+| Published Pi plate | The tracked STL passed the CLI with all three example printers marked as fitting in the exported orientation. [Local transcript](runs/bed-pi.txt) |
+
+This check covers 0° and 90° layouts in a configured rectangular usable build volume. Diagonal layouts and slicer-generated footprints require separate verification.

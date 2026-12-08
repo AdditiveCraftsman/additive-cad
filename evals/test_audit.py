@@ -61,6 +61,7 @@ class AuditTests(unittest.TestCase):
         with contextlib.redirect_stdout(transcript):
             actual = function(str(self.path), *args)
         self.assertEqual(actual, expected, transcript.getvalue())
+        return transcript.getvalue()
 
     def test_control_single_cube(self):
         self.mesh(box((10, 10, 10)))
@@ -293,9 +294,10 @@ class AuditTests(unittest.TestCase):
         self.verdict(True, gates.assert_spec, {"holes": [{"d": 2, "count": 2, "at": [(0, 0)]}]})
 
     def test_control_bed_allows_yaw(self):
-        self.set_bed((10, 25, 25))
-        self.mesh(box((20, 8, 4)))
-        self.verdict(True, gates.analyze_printability)
+        self.set_bed((8, 20, 4))
+        self.mesh(box((20, 8, 4), (50, -30, 70)))
+        output = self.verdict(True, gates.analyze_printability)
+        self.assertIn("fixture: OK (rotate 90° about Z)", output)
 
     def test_control_strict_unperforated_block(self):
         self.solid(Box(20, 20, 10))
@@ -309,7 +311,23 @@ class AuditTests(unittest.TestCase):
     def test_bed_accepts_flat_part(self):
         self.set_bed((25, 10, 5))
         self.mesh(box((20, 8, 4)))
-        self.verdict(True, gates.analyze_printability)
+        output = self.verdict(True, gates.analyze_printability)
+        self.assertIn("fixture: OK (as exported)", output)
+
+    def test_bed_rejects_tall_part_even_if_it_could_be_tipped(self):
+        self.set_bed((25, 10, 5))
+        self.mesh(box((4, 8, 20)))
+        output = self.verdict(False, gates.analyze_printability)
+        self.assertIn("fixture: TOO TALL (20 mm > 5 mm of build Z)", output)
+
+    def test_bed_passes_when_only_one_printer_fits(self):
+        self.bed.write_text(json.dumps({"too short": [20, 8, 3], "turn": [8, 20, 4],
+                                        "too narrow": [7, 20, 25]}), encoding="utf-8")
+        self.mesh(box((20, 8, 4)))
+        output = self.verdict(True, gates.analyze_printability)
+        self.assertIn("too short: TOO TALL", output)
+        self.assertIn("turn: OK (rotate 90° about Z)", output)
+        self.assertIn("too narrow: XY footprint does not fit", output)
 
     def gap(self, expected):
         self.verdict(expected, gates.assert_spec, {"bodies": 2, "min_gap": (0.25, 0.8)})

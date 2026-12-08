@@ -16,7 +16,8 @@ def load_printers():
     for p in (os.environ.get("ADDITIVE_CAD_PRINTERS"), os.path.join(here, "printers.json"),
               os.path.join(here, "printers.example.json")):
         if p and os.path.exists(p):
-            d = json.load(open(p))
+            with open(p, encoding="utf-8") as stream:
+                d = json.load(stream)
             return {k: tuple(v) for k, v in d.items() if not k.startswith("_")}
     return {"Generic 220 bed": (220, 220, 250)}
 
@@ -125,16 +126,22 @@ def analyze_printability(stl_path, expect_bodies=1):
     # --- CHECK 3: bed fit --------------------------------------------------
     ext = mesh.bounding_box.extents
     print(f"Bounding box: {ext[0]:.1f} x {ext[1]:.1f} x {ext[2]:.1f} mm")
-    beds = load_printers()
+    width, depth, height = ext
     fits_any = False
-    for name, bed in beds.items():
-        se, sb = sorted(ext), sorted(bed[:2])+[bed[2]]
-        f = all(e<=b for e,b in zip(se,sb))
-        fits_any = fits_any or f
-        print(f"  {name}: {'OK' if f else 'TOO BIG'}")
+    for name, (bed_x, bed_y, bed_z) in load_printers().items():
+        if height > bed_z:
+            print(f"  {name}: TOO TALL ({height:.6g} mm > {bed_z:.6g} mm of build Z)")
+        elif width <= bed_x and depth <= bed_y:
+            fits_any = True
+            print(f"  {name}: OK (as exported)")
+        elif depth <= bed_x and width <= bed_y:
+            fits_any = True
+            print(f"  {name}: OK (rotate 90° about Z)")
+        else:
+            print(f"  {name}: XY footprint does not fit at 0° or 90°")
     if not fits_any:
         ok = False
-        print("  *** FAIL: does not fit any printer ***")
+        print("  *** FAIL: does not fit any configured printer in the tested orientations ***")
 
     # --- CHECK 4: overhangs -------------------------------------------------
     # Faces lying flat on the bed (lowest ~0.1 mm) are bed contact, not overhangs.

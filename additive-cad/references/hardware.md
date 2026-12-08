@@ -161,8 +161,10 @@ Origin convention: bottom-left corner of PCB, component side up.
 ## Printer Bed Constraints
 
 Build volumes live in `printers.json` at the skill root (copy `printers.example.json`).
-The printability gate checks every part against them. Use the usable volume you measured, not the
-marketing number (clips, wipe areas and probe offsets eat a few mm).
+List each usable rectangular volume in millimetres as `[X, Y, Z]`. Use the space available after accounting
+for clips, wipe areas and probe offsets. The gate preserves the STL's build Z and tests the exported XY footprint
+at 0° and 90° about Z. It reports a quarter-turn when needed. A rejected footprint may require a manual diagonal
+layout in the slicer. Allow for brims, supports and other slicer-generated geometry when setting usable volumes.
 
 
 ---

@@ -335,7 +335,8 @@ Or from a shell: `python /mnt/skills/user/additive-cad/scripts/gates.py part.stl
 the checks inline and do NOT copy them out of markdown.
 
 Checks, in order: (1) material body count, hard gate; (2) watertight, hard gate;
-(3) bed fit against the printers in `printers.json` (else `printers.example.json`); (4) overhangs >45 deg, excluding the
+(3) bed fit in the exported build orientation with an optional quarter-turn about Z (see `references/hardware.md`);
+(4) overhangs >45 deg, excluding the
 bed-contact face; (5) volume and PLA filament estimate; (6) sampled wall thickness (advisory;
 meaningless for solid blocks).
 
