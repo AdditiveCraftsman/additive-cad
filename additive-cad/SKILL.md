@@ -449,14 +449,13 @@ def mesh_to_indexed_b64(stl_path, target_reduction=0.95, agg=10):
 For enclosures needing a tool-free removable lid, use the parametric generator in
 `references/snapfit.md` rather than designing from scratch.
 
-**Core FDM rules (full detail + generator in the reference file):**
+**Starting dimensions for the FDM template**
 - Beam thickness 1.2–1.6mm (3–4 perimeters)
-- Beam length 8–12mm — shorter is stiffer and cracks instead of flexing
-- Deflection 0.4–0.6mm PLA, 0.6–0.8mm PETG
-- Lip height 1.0–1.5mm, entry chamfer 30–45°
+- Free beam length 8–12 mm as a starting range
+- Hook projection 0.5 mm for PLA and 0.7 mm for PETG
+- Lip height 1.0–1.5mm, an entry ramp
 - Clearance 0.3mm per side
-- **Snap beams belong on the BOX walls, not the lid** — they print vertically with
-  no overhang when the box is printed upright
+- The template uses slotted beams on the box walls. See the reference for print orientation and release.
 - Minimum 2 snaps on opposite sides; add a thumb tab for release
 - Always test-print a single snap strip before committing to the full enclosure
 

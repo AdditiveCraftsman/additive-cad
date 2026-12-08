@@ -196,3 +196,16 @@ Offsets now require three distinct nominal diameters of at least 3 mm. Repeated 
 | Adversarial suite | 59/60 passed, one prior failure, exit 1. The remaining failure concerns snap-hook geometry. [Local transcript](runs/calibration-audit.txt) |
 
 Calibration evidence is synthetic. Printed fit, compensation transfer across orientations, and physical repeatability still require measured coupons.
+
+## Follow-up verification — snap hook and mating catch
+
+The box has wall slots around each beam and a fused root below the free span. A single cross-section defines the beam, inward hook, entry ramp and steeper release ramp. A hollow lid skirt has pockets aligned with each hook, including both X sides in the four-snap variant. The nominal hook engagement is 0.20 mm for PLA and 0.40 mm for PETG with the default 0.30 mm skirt clearance. These are starting dimensions. [Cantilever snap design guide](https://formlabs.com/blog/designing-3d-printed-snap-fit-enclosures/)
+
+| Check | Observed result |
+|---|---|
+| Geometry probe | Both default pairs had zero CAD overlap when seated. At 0.90 mm rigid lift the PLA/2 and PETG/4 pairs overlapped at the catches by 0.804 and 3.535 mm³ respectively. Each exported part was a single watertight material body. [Local transcript](runs/snap-probe.txt) |
+| Snap-specific adversarial cases | 4/4 passed. Controls verify hook projection and pocket alignment on all four sides, beam relief and the fused root, valid nominal and custom assemblies, and rejection of geometrically incompatible dimensions. |
+| Original regression suite | 29/29 passed, including both shipped snap configurations. [Local transcript](runs/snap-regression.txt) |
+| Adversarial suite | 63/63 passed. The last previously failing assertion, on the absent material-dependent hook, now passes. [Local transcript](runs/snap-audit.txt) |
+
+The rigid-lift probe verifies engagement only. Printed insertion and release force, repeated-use durability, and print support choices remain unverified. Print the lid with its outer face on the bed and leave space outside each beam for deflection.

@@ -381,18 +381,67 @@ class AuditTests(unittest.TestCase):
                 actual, detail = hinge_gap({"hinge": self.path})
                 self.assertEqual(actual, expected, detail)
 
-    def test_snap_box_changes_when_lip_projection_changes(self):
+    def snap_generator(self):
         reference = ROOT / "additive-cad" / "references" / "snapfit.md"
         blocks = re.findall(r"```python\n(.*?)```", reference.read_text(encoding="utf-8"), re.S)
         generator, = [block for block in blocks if "def generate_snap_lid(" in block]
         namespace = {"__name__": "audit_snap_template"}
         exec(generator, namespace)
-        build = namespace["generate_snap_lid"]
+        return namespace["generate_snap_lid"]
+
+    def test_snap_box_changes_when_lip_projection_changes(self):
+        build = self.snap_generator()
         pla, _ = build(60, 45, 30, material="PLA")
         petg, _ = build(60, 45, 30, material="PETG")
-        # At fixed dimensions/count, increasing lip projection must add box material.
         self.assertGreater(petg.volume, pla.volume + 1e-5,
                            f"PLA {pla.volume:.6f}, PETG {petg.volume:.6f} mm3")
+
+    def test_snap_hooks_project_into_catches_on_all_four_sides(self):
+        box, lid = self.snap_generator()(60, 45, 30, snap_count=4, material="PETG")
+        seated = Pos(0, 0, 16) * lid
+        for side, rim in (("x", 28), ("y", 20.5)):
+            for sign in (-1, 1):
+                with self.subTest(side=side, sign=sign):
+                    def point(inward, height, sideways=0):
+                        radial = sign * (rim - inward)
+                        return (radial, sideways, height) if side == "x" else (sideways, radial, height)
+
+                    self.assertTrue(box.is_inside(point(0.66, 13.9)))
+                    self.assertFalse(box.is_inside(point(0.74, 13.9)))
+                    self.assertFalse(seated.is_inside(point(0.66, 13.9)))
+                    self.assertTrue(seated.is_inside(point(1.1, 13.9)))
+                    self.assertTrue(box.is_inside(point(-0.7, 10)))
+                    self.assertFalse(box.is_inside(point(-0.7, 10, sideways=3.15)))
+                    self.assertFalse(box.is_inside(point(-1.9, 10)))
+                    self.assertTrue(box.is_inside(point(-0.7, 4.6, sideways=3.15)))
+
+    def test_snap_pair_seats_and_resists_rigid_lift(self):
+        build = self.snap_generator()
+        for dimensions, options in [
+            ((60, 45, 30), {"snap_count": 2, "material": "PLA"}),
+            ((72, 52, 36), {"snap_count": 4, "material": "PETG", "lid_t": 2.5,
+                            "wall": 2.4, "clearance": 0.35, "beam_l": 12, "lip_h": 1.4}),
+        ]:
+            with self.subTest(dimensions=dimensions, options=options):
+                box, lid = build(*dimensions, **options)
+                seat = (dimensions[2] + options.get("lid_t", 2)) / 2
+                seated = box & (Pos(0, 0, seat) * lid)
+                self.assertAlmostEqual(getattr(seated, "volume", 0), 0, places=6)
+                lifted = box & (Pos(0, 0, seat + 0.95) * lid)
+                self.assertGreater(getattr(lifted, "volume", 0), 0.05)
+
+                for part in (box, Rot(X=180) * lid):
+                    self.solid(part)
+                    self.verdict(True, gates.analyze_printability)
+
+    def test_snap_rejects_impossible_engagement_or_root(self):
+        build = self.snap_generator()
+        for options, message in [({"clearance": 0.5}, "below hook projection"),
+                                 ({"beam_l": 35}, "too short"),
+                                 ({"beam_w": 30}, "too small"),
+                                 ({"wall": 1}, "thickness within the wall")]:
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, message):
+                build(60, 45, 30, **options)
 
     def test_calibration_rejects_nonfinite_measurements(self):
         measurements = self.tmp / "measurements.csv"
