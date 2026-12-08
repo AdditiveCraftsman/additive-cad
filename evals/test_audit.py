@@ -166,6 +166,58 @@ class AuditTests(unittest.TestCase):
         for hole in holes:
             self.assertAlmostEqual(hole["depth"], 3, delta=0.25)
 
+    def test_blind_subslice_web(self):
+        # Both caps fall between adjacent sampling planes.
+        block = Box(20, 20, 10)
+        for z in (-2.51, 2.51):
+            block -= Pos(0, 0, z) * Cylinder(2, 5)
+        self.solid(block)
+        self.verdict(False, gates.assert_spec, {"holes": [{"d": 4, "count": 1}]})
+        self.verdict(True, gates.assert_spec,
+                     {"holes": [{"d": 4, "through": False, "count": 2}]})
+
+    def test_blind_depth_survives_one_missed_outline(self):
+        self.solid(Box(20, 20, 10) - Pos(0, 0, 4) * Cylinder(2, 4))
+        mesh_plane = trimesh.intersections.mesh_plane
+
+        def miss_one_slice(mesh, normal, origin, *args, **kwargs):
+            segments = mesh_plane(mesh, normal, origin, *args, **kwargs)
+            return segments[:0] if 3.0 < origin[2] < 3.25 else segments
+
+        with patch.object(trimesh.intersections, "mesh_plane", side_effect=miss_one_slice):
+            self.verdict(True, gates.assert_spec, {"holes": [
+                {"d": 4, "open": "+", "depth": 3, "count": 1},
+            ]})
+
+    def test_blind_requirement_rejects_through_bore(self):
+        self.solid(Box(20, 20, 10) - Cylinder(2, 14))
+        hole = {"d": 4, "depth": 10, "count": 1}
+        self.verdict(False, gates.assert_spec, {"holes": [dict(hole, through=False)]})
+        self.verdict(True, gates.assert_spec, {"holes": [dict(hole, through=None)]})
+
+    def test_blind_end_unavailable_fails_even_with_expected_count_zero(self):
+        self.solid(Box(20, 20, 10) - Cylinder(2, 14))
+        mesh = trimesh.load(self.path)
+        with patch.object(type(mesh.ray), "intersects_location", side_effect=RuntimeError("test failure")):
+            self.verdict(False, gates.assert_spec,
+                         {"holes": [{"d": 4, "count": 0}], "strict_holes": True})
+            with self.assertRaisesRegex(RuntimeError, "cannot classify Z hole openings"):
+                gates.list_holes(self.path)
+
+    def test_blind_counterbore_around_wide_through_bore(self):
+        self.solid(Box(20, 20, 10) - Cylinder(2.5, 14) - Pos(0, 0, 4) * Cylinder(3, 4))
+        self.verdict(True, gates.assert_spec, {"holes": [
+            {"d": 5, "through": True, "depth": 7, "count": 1},
+            {"d": 6, "open": "+", "depth": 3, "count": 1},
+        ]})
+
+    def test_blind_control_through_one_wall_into_cavity(self):
+        self.solid(Box(24, 24, 24) - Box(20, 20, 20)
+                   - Pos(11, 0, 0) * Rot(Y=90) * Cylinder(2, 6))
+        self.verdict(True, gates.assert_spec, {"holes": [
+            {"d": 4, "axis": "X", "through": True, "depth": 2, "count": 1},
+        ]})
+
     def test_t2b_rejects_pockets_open_on_bottom(self):
         block = Box(40, 40, 10)
         for x in (-15, 15):

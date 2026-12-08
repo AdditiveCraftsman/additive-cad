@@ -28,8 +28,14 @@ ok = assert_spec("pi_mount.stl", {
 ```
 
 - Hole `at` coordinates are in the plane perpendicular to `axis`: Z -> (x, y), X -> (y, z), Y -> (z, x).
-- `through` (default True) = open at both ends. A hole through ONE wall of a hollow box counts as through. `through: False` = blind or unconstrained; add `depth` to check it.
-- `open: "+"` / `"-"`: a blind hole must open toward +axis or -axis only (top vs bottom face). A flipped pocket FAILS.
+- `through: True` requires both ends to open. A bore through one wall into a cavity counts as through.
+  `through: False` requires exactly one open end. Use `through: None` in Python (`null` in JSON) when the
+  opening type may be either. Existing specs that used `False` as a wildcard need this substitution.
+- `open: "+"` or `"-"` requires a single opening on the specified side. Omitting `through` defaults to
+  a through-hole unless `open` is set.
+- Depth is estimated from sampled axial sections. Ray intersections separate blocked spans between samples.
+  Opening checks use axis-aligned rays and a local end window of 1 mm or one slice interval, whichever
+  is larger. Closely spaced cavity walls and complex transitions can require a separate cross-section check.
 - `sections`: cross-section checks, for everything the circular-hole detector cannot see (lips, windows, recesses, cavities, bores, tapers).
   `{"axis":"Z","at":10.0,"extent":(80,50),"inner":(76,46),"tol":0.5}`
   - `at` = mm above the bbox minimum along `axis` (default `rel=True`; `rel=False` = world coordinate). Keep `at` >= 0.

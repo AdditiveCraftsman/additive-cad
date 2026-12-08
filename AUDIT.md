@@ -129,3 +129,17 @@ Both STL gates and the hinge grader now share a material-body count. The count p
 | Supplied reference cases | 6/6 delivered, valid, spec-pass and printable. [Local grades](runs/body-grades.txt) |
 
 STL welding and solid classification still depend on the installed geometry libraries and mesh precision. The body count checks closure, winding and cavity ownership. Separate outward-facing solids can still overlap, so an assembly requiring separation should specify a clearance check.
+
+## Follow-up verification — blind-hole classification
+
+The hole gate now separates axial runs at obstructions detected by center-ray intersections and at sustained gaps in the circular outlines. It bridges one missed outline when the center ray is clear. The corrected four-pilot enclosure fixture exposed the need for that distinction during regrading. A coaxial diameter reduction marks a step in the larger recess, including when all of its sampled rays fit inside the narrower through bore. An unavailable ray backend produces an explicit classification failure. [Trimesh ray intersection API](https://trimesh.org/trimesh.ray.ray_triangle.html#trimesh.ray.ray_triangle.RayMeshIntersector.intersects_location)
+
+The spec now interprets `through: False` as exactly one opening. Callers that used `False` without requiring a blind hole should use `None` in Python or `null` in JSON. The lower-tier grader explicitly asks for a through-wall bore in the enclosure and top-side openings in the insert pockets, counterbore recess and post pilots.
+
+| Check | Observed result |
+|---|---|
+| Original regression suite | 29/29 passed. [Local transcript](runs/blind-final-regression.txt) |
+| Adversarial suite | 32/42 passed, 10 prior failures, exit 1. Both opposed-pocket failures and the flipped-insert failure disappeared. All six new controls passed. The 0.02 mm web stayed distinct despite falling entirely between slices. [Local transcript](runs/blind-final-audit.txt) |
+| Supplied reference models and independent lower-tier controls | 6/6 and 9/9 passed, including the through-wall bore, stepped bore and four-pilot enclosure. [Reference grades](runs/blind-final-truth.txt) · [Lower-tier grades](runs/blind-final-lower.txt) |
+
+Depth remains slice-derived. The gate uses a local window to distinguish near end obstructions from distant walls and samples five axial rays per candidate. Narrow cavities, oblique or complex passages, and features below mesh or ray precision remain limits of the approach.

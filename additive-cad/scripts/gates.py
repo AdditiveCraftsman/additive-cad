@@ -202,7 +202,7 @@ def _slice_holes(m, axis, max_step=0.25):
     step = (hi - lo) / n_slices
     clusters = []
     for i in range(n_slices):
-        z = lo + (i + 0.5) * step + 0.0137                # avoid exactly coplanar cuts
+        z = lo + (i + 0.55) * step  # keep every sample inside its slice interval
         o = np.zeros(3); o[a] = z
         nrm = np.zeros(3); nrm[a] = 1
         seg = trimesh.intersections.mesh_plane(m, nrm, o)
@@ -212,6 +212,7 @@ def _slice_holes(m, axis, max_step=0.25):
         for l in loops:
             x, y = l[:, 0], l[:, 1]; x1, y1 = np.roll(x, -1), np.roll(y, -1)
             cr = x * y1 - x1 * y; A = cr.sum() / 2
+            if A == 0: continue
             cx, cy = ((x + x1) * cr).sum() / (6 * A), ((y + y1) * cr).sum() / (6 * A)
             P = np.hypot(x1 - x, y1 - y).sum()
             info.append((abs(A), P, np.array([cx, cy]), l))
@@ -226,31 +227,56 @@ def _slice_holes(m, axis, max_step=0.25):
                     k["levels"].append(z); break
             else:
                 clusters.append({"c": c, "d": d, "levels": [z]})
+    holes = []
     for k in clusters:
-        k["depth"] = (max(k["levels"]) - min(k["levels"])) + step
-        # open ends: cast a ray out of each end of the hole along the axis. Open = no hit, or the first
-        # hit is > 1.0 mm away (a blind end meets material immediately; a wall hole into a cavity does not).
-        e = np.zeros(3); e[a] = 1.0
-        rr = 0.6 * k["d"] / 2                                # sample inside the hole, not just on its axis:
-        offs = [(0, 0), (rr, 0), (-rr, 0), (0, rr), (0, -rr)]  # a stepped hole (counterbore) is open on-axis
-        def orgs(z):
-            out = []
-            for du, dv in offs:
-                p = np.zeros(3); p[u], p[v], p[a] = k["c"][0] + du, k["c"][1] + dv, z; out.append(p)
-            return np.array(out)
-        def is_open(z, direction):
-            O = orgs(z)
-            loc, ridx, _ = m.ray.intersects_location(O, np.tile(direction, (len(O), 1)))
-            if len(loc) == 0: return True
-            d = np.linalg.norm(loc - O[ridx], axis=1)
-            return bool(np.all(d > 1.0))
+        direction = np.eye(3)[a]
+        radius = 0.3 * k["d"]
+        origins = np.zeros((5, 3))
+        origins[:, a] = lo - step
+        origins[:, [u, v]] = k["c"] + np.array(
+            [(0, 0), (radius, 0), (-radius, 0), (0, radius), (0, -radius)])
         try:
-            k["open_lo"] = is_open(min(k["levels"]), -e)
-            k["open_hi"] = is_open(max(k["levels"]), e)
-        except Exception:                                   # no ray backend: fall back to slice coverage
-            k["open_lo"] = k["open_hi"] = (len(k["levels"]) * step >= 0.9 * (hi - lo))
-        k["through"] = k["open_lo"] and k["open_hi"]
-    return clusters, (u, v), step
+            locations, rays, _ = m.ray.intersects_location(
+                origins, np.tile(direction, (len(origins), 1)))
+        except Exception as error:
+            raise RuntimeError(f"cannot classify {axis} hole openings: {error}") from error
+
+        center_hits = np.sort(locations[rays == 0, a])
+        # Bridge one missed outline when the center ray is clear. Longer
+        # gaps may be cavities or changes in diameter. A ray hit splits
+        # the run even when the obstruction lies between sampled planes.
+        levels = np.array(k["levels"])
+        if len(levels) > 1:
+            crossing = np.searchsorted(center_hits, levels[1:], side="left") > np.searchsorted(
+                center_hits, levels[:-1], side="right")
+            breaks = np.flatnonzero((np.diff(levels) > 2.5 * step) | crossing) + 1
+        else:
+            breaks = []
+        hits = locations[:, a]
+        for run in np.split(levels, breaks):
+            below, above = run[0] - hits, hits - run[-1]
+            # A nearby axial obstruction is a cap or shoulder. A bore can
+            # open into a cavity with a more distant wall on the same ray.
+            reach = max(1.0, step)
+            holes.append(dict(c=k["c"], d=k["d"], depth=run[-1] - run[0] + step,
+                              start=run[0], end=run[-1],
+                              open_lo=not np.any((below >= 0) & (below <= reach)),
+                              open_hi=not np.any((above >= 0) & (above <= reach))))
+
+    for hole in holes:
+        # A coaxial transition to a narrower bore ends this diameter even
+        # when the narrower bore is wide enough to contain all five rays.
+        for other in holes:
+            if (hole["d"] - other["d"] < 0.15 or
+                    np.linalg.norm(hole["c"] - other["c"]) >= 0.3):
+                continue
+            if 0 < hole["start"] - other["end"] <= 1.5 * step:
+                hole["open_lo"] = False
+            if 0 < other["start"] - hole["end"] <= 1.5 * step:
+                hole["open_hi"] = False
+        hole["through"] = hole["open_lo"] and hole["open_hi"]
+    return holes, (u, v), step
+
 
 def check_body_gap(bodies, limits):
     """Check minimum solid clearance (mm) across the supplied STL bodies."""
@@ -299,6 +325,7 @@ def assert_spec(path, spec):
       strict_holes=False          True: FAIL on any circular hole not listed in the spec
       min_gap=(lo, hi)            multi-body parts: closest distance between any two bodies, mm
                                   (print-in-place hinges/joints: use (0.25, 0.8); catches gaps that are really ~0)
+      holes[].through=True|False|None    both ends open, one end open, or either
       holes[].open='+'|'-'        blind hole must open toward +axis ('+') or -axis ('-') only (top vs bottom)
       sections=[{axis, at, extent:(w,h) and/or inner:(w,h), tol=0.5, rel=True}]
          cross-section perpendicular to `axis` at height `at` (mm from bbox min if rel, else world).
@@ -329,14 +356,22 @@ def assert_spec(path, spec):
     used = set(); allc = {}
     for h in spec.get("holes", []):
         axis = h.get("axis", "Z")
-        if axis not in allc: allc[axis] = _slice_holes(m, axis)
+        if axis not in allc:
+            try:
+                allc[axis] = _slice_holes(m, axis)
+            except RuntimeError as error:
+                rep(False, str(error))
+                allc[axis] = None
+        if allc[axis] is None:
+            continue
         cl, (u, v), step = allc[axis]
         origin = {"world": np.zeros(3), "bbox_min": m.bounds[0], "bbox_center": m.bounds.mean(0)}[h.get("origin", "world")]
         off = np.array([origin[u], origin[v]])
-        dtol = h.get("tol", 0.15); thr = h.get("through", True)
+        dtol = h.get("tol", 0.15); thr = h.get("through", "open" not in h)
         def okc(k):
             if abs(k["d"] - h["d"]) > dtol: return False
-            if thr and not k["through"]: return False
+            if thr is True and not k["through"]: return False
+            if thr is False and k["open_lo"] == k["open_hi"]: return False
             if h.get("open") == "+" and not (k["open_hi"] and not k["open_lo"]): return False   # opens toward +axis only
             if h.get("open") == "-" and not (k["open_lo"] and not k["open_hi"]): return False   # opens toward -axis only
             if h.get("depth") is not None and abs(k["depth"] - h["depth"]) > max(0.5, 2 * step): return False
@@ -391,7 +426,10 @@ def assert_spec(path, spec):
                 rep(abs(best[1] - s["inner"][0]) <= st and abs(best[2] - s["inner"][1]) <= st,
                     f"{tag} inner void {best[1]:.2f} x {best[2]:.2f} vs {s['inner']} (+/-{st})")
     if spec.get("strict_holes"):
-        for ax, (cl, _, _) in allc.items():
+        for ax, result in allc.items():
+            if result is None:
+                continue
+            cl, _, _ = result
             extra = [k for i, k in enumerate(cl) if i not in used and k["through"]]
             rep(not extra, f"no unlisted through-holes on {ax}" + (f": {[(k['c'].round(1).tolist(), round(k['d'],2)) for k in extra]}" if extra else ""))
     print("\n".join(lines)); print("SPEC", "PASS" if ok else "FAIL")
