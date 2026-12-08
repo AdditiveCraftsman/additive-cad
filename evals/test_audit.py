@@ -641,6 +641,22 @@ class AuditTests(unittest.TestCase):
                 self.assertFalse(valid, detail)
                 self.assertIn(expected, detail)
 
+    @unittest.expectedFailure  # Remove when whole-solid enclosure grading detects this pocket.
+    def test_enclosure_grader_rejects_small_floor_pocket_between_probes(self):
+        case = self.tmp / "t1a_box"
+        case.mkdir()
+        # The 1 × 1 mm pocket lies between the floor probe lines. Its base
+        # is Z=-13.8 mm, leaving 1.2 mm of material above the exterior base.
+        part = self.enclosure_fixture() - Pos(-14.5, -7.5, -13) * Box(1, 1, 1.6)
+        export_stl(part, str(case / "t1a_box.stl"))
+        export_step(part, str(case / "t1a_box.step"))
+
+        result = self.grade("t1a_box")
+        row, = self.grade_rows()
+        self.assertTrue(row["delivered"] and row["valid"], result.stdout + result.stderr)
+        self.assertFalse(row["spec"], result.stdout)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
     def test_enclosure_grader_rejects_bores_in_both_end_walls(self):
         case = next(candidate for candidate in CASES if candidate["id"] == "t1a_box")
         self.solid(self.enclosure_fixture(bore_sides=(-1, 1)))

@@ -252,3 +252,7 @@ The old grader accepted an offset cavity that retained the expected envelope and
 | Reference and control deliveries | 15/15 passed with the stricter enclosure grader. [Local grades](runs/enclosure-grades.txt) |
 
 These probes measure only their sampled sections. A small defect between rays can still escape detection.
+
+## Reproduction — a floor defect between enclosure probes
+
+The enclosure regression now exports a matching STL/STEP pair with a 1 × 1 mm recess between the floor probe lines. The recess leaves 1.2 mm of material locally, below the 1.75 mm minimum. With the expected-failure marker disabled for reproduction, the test fails at the spec verdict because the grader reports delivered, valid, spec-pass and printable. The three existing enclosure tests still pass. Remove the marker once the enclosure grader rejects the fixture. [Targeted run](runs/between-probe-regression.txt) · [False-pass transcript](runs/between-probe-reproduction.txt)
