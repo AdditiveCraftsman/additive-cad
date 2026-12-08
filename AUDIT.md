@@ -116,3 +116,16 @@ The original results above describe commit `1703e646`. The clearance gate and hi
 | Complete existing regression suite | 29/29 passed. [Local transcript](runs/clearance-regression.txt) |
 | Adversarial suite | 13/30 passed, 17 failed, exit 1. All three clearance failures from the original audit passed, as did the four new test methods. The remaining 17 failure names match the prior non-clearance failures. [Local transcript](runs/clearance-audit.txt) |
 | Supplied reference cases | All six passed, including the hinge. Its measured static gap was 0.399875 mm on the exported STL. [Local grades](runs/clearance-grades.txt) |
+
+## Follow-up verification — material body classification
+
+Both STL gates and the hinge grader now share a material-body count. The count preserves closed, outward-facing shells at any resolvable volume and assigns a closed inward-facing shell to its uniquely enclosing material body. The assignment checks solid separation from the exterior with Manifold, including a concave exterior and voids already assigned to that body. The body count ignores exactly zero-area facets. The delivery gate checks watertightness on the original mesh, so the classification step does not repair the STL. Clearance uses the grouped material boundaries, including cavity walls. The preview encoders keep the source geometry before their existing simplification step. [Trimesh mesh splitting](https://trimesh.org/trimesh.graph.html) · [Manifold solid operations](https://manifoldcad.org/docs/html/classmanifold_1_1_manifold.html)
+
+| Check | Observed result |
+|---|---|
+| Body classification | 10/10 tests passed, including the four original failures, an enclosed small cavity, a nested material island with 0.50 mm clearance, a concave exterior, overlapping cavities, a detached surface and a hinge with a third tiny solid. |
+| Original regression suite | 29/29 passed. The fillet fixture counted one material body and eight zero-area facets. [Local transcript](runs/body-regression.txt) |
+| Adversarial suite | 23/36 passed, 13 failed, exit 1. The four original body failures disappeared and the six added tests passed. The remaining failure names match the previous results after removing the four body failures. [Local transcript](runs/body-audit.txt) |
+| Supplied reference cases | 6/6 delivered, valid, spec-pass and printable. [Local grades](runs/body-grades.txt) |
+
+STL welding and solid classification still depend on the installed geometry libraries and mesh precision. The body count checks closure, winding and cavity ownership. Separate outward-facing solids can still overlap, so an assembly requiring separation should specify a clearance check.

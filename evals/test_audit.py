@@ -85,6 +85,65 @@ class AuditTests(unittest.TestCase):
         self.mesh(box((10, 10, 10)), component)
         self.verdict(False, gates.assert_spec, {"bodies": 1})
 
+    def test_body_enclosed_cavity_and_nested_island(self):
+        outer = box((12, 12, 12))
+        cavity = box((8, 8, 8))
+        island = box((7, 7, 7))
+        island_void = box((2, 2, 2))
+        cavity.invert()
+        island_void.invert()
+        self.mesh(island_void, island, cavity, outer)
+        self.verdict(True, gates.assert_spec, {"bodies": 2, "min_gap": (0.5, 0.5)})
+        bodies, ignored = gates.material_bodies(trimesh.load(self.path))
+        self.assertEqual(ignored, 0)
+        self.assertEqual(sorted(b.volume for b in bodies), [335, 1216])
+
+    def test_body_cavity_under_one_cubic_mm(self):
+        cavity = box((0.5, 0.5, 0.5))
+        cavity.invert()
+        self.mesh(box((4, 4, 4)), cavity)
+        self.verdict(True, gates.analyze_printability)
+        self.verdict(True, gates.assert_spec, {"bodies": 1, "volume": (63.875, 63.875)})
+
+    def test_body_rejects_inward_shell_crossing_concavity(self):
+        # All eight cavity corners are in material, but its middle spans a notch.
+        self.solid(Box(12, 12, 12) - Pos(0, 4, 0) * Box(2, 10, 14))
+        outer = trimesh.load(self.path)
+        cavity = box((6, 2, 2), (0, 2, 0))
+        cavity.invert()
+        self.mesh(outer, cavity)
+        self.verdict(False, gates.assert_spec, {"bodies": 1})
+
+    def test_body_rejects_overlapping_cavities(self):
+        void_a = box((4, 4, 4))
+        void_b = box((2, 2, 2), (2, 0, 0))
+        void_a.invert()
+        void_b.invert()
+        self.mesh(box((12, 12, 12)), void_b, void_a)
+        self.verdict(False, gates.assert_spec, {"bodies": 1})
+
+    def test_body_zero_area_debris_and_open_surface(self):
+        triangle = trimesh.Trimesh(vertices=[(5, 0, 0), (6, 0, 0), (7, 0, 0)],
+                                   faces=[(0, 1, 2)], process=False)
+        self.mesh(box((2, 2, 2)), triangle)
+        raw = trimesh.load(self.path)
+        bodies, ignored = gates.material_bodies(raw)
+        self.assertEqual((len(bodies), ignored), (1, 1))
+        self.assertFalse(raw.is_watertight)
+        self.verdict(False, gates.analyze_printability)
+        triangle.vertices[2] = (7, 1, 0)
+        self.mesh(box((2, 2, 2)), triangle)
+        self.verdict(False, gates.assert_spec, {"bodies": 1, "watertight": False})
+
+    def test_body_hinge_grader_rejects_tiny_third_body(self):
+        from specs2 import hinge_gap
+
+        self.mesh(box((85, 29, 2)), box((84, 30, 2), (0, 0, 2.4)),
+                  box((0.1, 0.1, 0.1), (0, 0, 1.2)))
+        ok, detail = hinge_gap({"hinge": self.path})
+        self.assertFalse(ok, detail)
+        self.assertIn("3 bodies", detail)
+
     def test_control_blind_top(self):
         self.solid(Box(20, 20, 10) - Pos(0, 0, 4) * Cylinder(2, 4))
         hole = {"d": 4, "through": False, "open": "+", "depth": 3, "count": 1}

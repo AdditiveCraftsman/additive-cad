@@ -38,7 +38,9 @@ ok = assert_spec("pi_mount.stl", {
   - Pick `at` where the feature is clean: a cavity slice at the height of a wall hole merges with the outside and has no inner loop.
   - Examples: box cavity `{"axis":"Z","at":10,"inner":(76,46)}`; funnel bore `{"axis":"Z","at":1,"inner":(11,11)}` and `{"at":29,"inner":(39,39)}`;
     window through a lip `{"axis":"Z","at":2.5,"inner":(84,44)}`; back recess `{"axis":"Z","at":0.5,"inner":(100,60)}`; pipe end `{"axis":"X","at":53,"extent":(20,20),"inner":(16,16)}`.
-- `min_gap=(lo, hi)` checks the closest solid-to-solid distance across the bodies retained by the body-count filter.
+- `bodies` counts closed, consistently wound material bodies. Each body includes its enclosed cavity walls.
+  The count ignores exactly zero-area faces. An open surface or an inward shell without a unique enclosing body fails classification.
+- `min_gap=(lo, hi)` checks the closest solid-to-solid distance across the classified bodies.
   Both limits are inclusive. Touching surfaces have zero clearance. Overlapping solids fail even when the lower limit is zero.
   For a print-in-place hinge, use a range such as `(0.25, 0.8)` mm. The measurement applies to the exported pose.
 - `origin`: `world` (default), `bbox_min`, or `bbox_center` (offsets added to the listed points).

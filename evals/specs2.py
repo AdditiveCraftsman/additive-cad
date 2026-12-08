@@ -39,9 +39,13 @@ def thread_mate(paths):
     return worst <= 3.0, f"mating interference mm3 at 0/90/180/270 deg (best handedness): {detail} (want <= 3.0)"
 
 def hinge_gap(paths):
-    m = trimesh.load(paths["hinge"]); bodies = [b for b in m.split(only_watertight=False) if b.volume > 1.0]
+    from gates import check_body_gap, material_bodies
+    m = trimesh.load(paths["hinge"])
+    try:
+        bodies, _ = material_bodies(m)
+    except ValueError as error:
+        return False, f"hinge bodies: {error}"
     if len(bodies) != 2: return False, f"{len(bodies)} bodies (want 2)"
-    from gates import check_body_gap
     clearance_ok, detail = check_body_gap(bodies, (0.2, 0.8))
     ext = m.bounds[1] - m.bounds[0]
     size_ok = 80 <= ext[0] <= 92 and abs(ext[1] - 30) <= 0.3 and 3.5 <= ext[2] <= 9.5

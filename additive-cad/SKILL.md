@@ -82,7 +82,7 @@ Tested range: build123d 0.11-0.13, trimesh 4.12-5.1. Note: `add()` is deprecated
 | 3MF export | `export_3mf(part)` ImportError | `Mesher()` class-based |
 | Fillet too large | radius >= half edge → crash | No max_fillet() in 0.11 |
 | **Fillet AFTER boolean** | `body = (a+b); fillet(body.edges())` → `ChFi3d_Builder:only 2 faces` or `BRep_API: command not done` | Fillet each primitive BEFORE combining. See §2b |
-| **Sliver artifacts** | Filleted unions export 5–9 phantom near-zero-volume bodies in STL | Filter by `volume > 1.0` after `mesh.split()`. See §2b |
+| **Sliver artifacts** | Counting every disconnected facet can inflate the body count | Use the §5 gate. Its body count ignores exactly zero-area triangles. |
 | **Extrude direction on a face** | Sketch on the BOTTOM face, `extrude(amount=-5)` goes INTO the part: posts fill holes and stick out the top | `amount` > 0 follows the face normal (down for a bottom face). Check the bbox |
 | **Cut before add** | `Hole(...)` then `extrude()` posts through it: the posts refill the hole, no error | Add all solids first, cut holes LAST, through everything (`depth` > part height) |
 | **BuildLine on a plane** | On build123d 0.13, `BuildLine(Plane.XZ)` with 2D tuples still produced a path in the XY plane (end at z=0) and `sweep` then raised `Null TopoDS_Shape` (0.11 honors the plane) | Use 3D points: `Line((0,0,0),(0,0,15))`, `ThreePointArc(p0, p_mid, p1)` |
@@ -288,25 +288,16 @@ Verified empirically in this environment:
 |-------|----------------------|-------|
 | `part.is_valid` | **No** | Returns True on compounds and on sliver-laden meshes |
 | `len(part.solids()) == 1` | **Not reliably** | Returned 1 even on touching-only filleted unions in minimal tests |
-| STL `split()` + volume filter | **Yes** | The check that found the original bug — treat as authoritative |
+| Exported STL material-body gate | **Yes** | Checks closure, winding, and the count of separate material bodies |
 
 Run all three. Only the third is trusted.
 
-### Sliver artifacts — expected, must be filtered
+### Counting material bodies in the STL
 
-Every filleted union produces phantom near-zero-volume bodies from mesh tessellation.
-Measured: a plain union exports 1 body; the same union with filleted parts exports
-**5–9 bodies**, of which only 1 has real volume.
-
-Always filter by volume before counting:
-
-```python
-bodies = mesh.split(only_watertight=False)
-real = [b for b in bodies if b.volume > 1.0]     # discard slivers
-assert len(real) == 1, f"PART IS DISCONNECTED — {len(real)} separate bodies"
-```
-
-Raw `len(bodies)` is meaningless on filleted parts. Never assert on it directly.
+Run the §5 gate on the exported mesh. It counts a small detached solid even below 1 mm³.
+A closed inward-facing shell must bound a cavity strictly inside one material body.
+The original fillet regression on build123d 0.13 exported eight zero-area facets alongside one closed solid.
+The body count ignores those facets. Watertightness is checked separately on the original STL.
 
 ## 3. Thread Generation
 
@@ -343,7 +334,7 @@ Or from a shell: `python /mnt/skills/user/additive-cad/scripts/gates.py part.stl
 (exit code 0 = pass). The code lives in `scripts/gates.py`: import it, do NOT re-implement
 the checks inline and do NOT copy them out of markdown.
 
-Checks, in order: (1) body connectivity, hard gate, volume-filtered; (2) watertight, hard gate;
+Checks, in order: (1) material body count, hard gate; (2) watertight, hard gate;
 (3) bed fit against the printers in `printers.json` (else `printers.example.json`); (4) overhangs >45 deg, excluding the
 bed-contact face; (5) volume and PLA filament estimate; (6) sampled wall thickness (advisory;
 meaningless for solid blocks).
@@ -398,12 +389,6 @@ import trimesh, fast_simplification, numpy as np, base64
 
 def mesh_to_indexed_b64(stl_path, target_reduction=0.95, agg=10):
     mesh = trimesh.load(stl_path)
-    # Drop fillet-tessellation slivers, keep only real geometry (see §2b/§5)
-    bodies = mesh.split(only_watertight=False)
-    real = [b for b in bodies if b.volume > 1.0]
-    if real:
-        mesh = real[0] if len(real) == 1 else trimesh.util.concatenate(real)
-
     if len(mesh.faces) > 1000:
         v, f = fast_simplification.simplify(
             mesh.vertices.astype(np.float32), mesh.faces.astype(np.int32),

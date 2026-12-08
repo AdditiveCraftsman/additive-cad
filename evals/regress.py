@@ -33,9 +33,8 @@ from build123d import *
 
 def real_bodies(path):
     m = trimesh.load(path)
-    bodies = m.split(only_watertight=False)
-    real = [b for b in bodies if b.volume > 1.0]
-    return len(real), len(bodies) - len(real), m
+    bodies, ignored = gates.material_bodies(m)
+    return len(bodies), ignored, m
 
 # ---- 1. API claims in the gotcha table --------------------------------
 @test("gotcha: shell() still undefined / offset() works")
@@ -264,7 +263,8 @@ def _():
     tab = fillet(Box(8,3,10).edges(), radius=0.6)
     u = body + Pos(0, 16.5, 0) * tab
     export_stl(u, "sl.stl"); n, sl, _m = real_bodies("sl.stl")
-    return f"real={n} slivers={sl} solids()={len(u.solids())}"
+    assert n == 1, f"{n} material bodies"
+    return f"bodies={n} ignored zero-area faces={sl} solids()={len(u.solids())}"
 
 @test("fit_coupons: build, bodies, calibrate round trip")
 def _():

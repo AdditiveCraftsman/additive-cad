@@ -60,7 +60,7 @@ Signatures: `make_external_thread(major_d, pitch, length, clearance=0.0)` and
 import it so fixes reach every part.
 
 After building, always check: bbox diameter ~ major_d, length ~ length, and
-`mesh.split(only_watertight=False)` real-body count == 1 (SKILL.md §5).
+one material body in the exported STL using `analyze_printability` (SKILL.md §5).
 
 ---
 

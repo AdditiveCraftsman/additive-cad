@@ -21,26 +21,100 @@ def load_printers():
     return {"Generic 220 bed": (220, 220, 250)}
 
 
+def _manifold(mesh):
+    from manifold3d import Manifold, Mesh64
+
+    return Manifold(Mesh64(np.array(mesh.vertices, dtype=np.float64),
+                           np.array(mesh.faces, dtype=np.uint64)))
+
+
+def _attach_cavities(outers, cavities):
+    """Group inward shells with the material that surrounds them."""
+    from manifold3d import Error, Manifold
+
+    walls = [[outer] for outer in outers]
+    exterior = {}
+    # Assign enclosing cavities first, so a solid island can own a deeper void.
+    for cavity in sorted(cavities, key=lambda shell: abs(shell.volume), reverse=True):
+        filled = cavity.copy()
+        filled.invert()
+        void = _manifold(filled)
+        if void.status() != Error.NoError or void.is_empty():
+            raise ValueError("invalid inward shell")
+        owners = []
+        for i, outer in enumerate(outers):
+            if not (np.all(outer.bounds[0] < cavity.bounds[0]) and
+                    np.all(cavity.bounds[1] < outer.bounds[1])):
+                continue
+            if i not in exterior:
+                # Test separation from the actual exterior, including concavities.
+                pad = outer.extents
+                envelope = Manifold.cube(tuple(3 * pad)).translate(tuple(outer.bounds[0] - pad))
+                exterior[i] = envelope - _manifold(outer)
+            outside = exterior[i]
+            if outside.status() != Error.NoError or outside.is_empty():
+                raise ValueError("cannot determine the exterior of a cavity candidate")
+            if void.min_gap(outside, float(outer.extents.max())) > 0:
+                owners.append(i)
+        if len(owners) != 1:
+            raise ValueError(f"inward shell has {len(owners)} enclosing material bodies (expected one)")
+        owner, = owners
+        walls[owner].append(cavity)
+        exterior[owner] = exterior[owner] + void
+
+    return [group[0] if len(group) == 1 else trimesh.util.concatenate(group) for group in walls]
+
+
+def material_bodies(mesh):
+    """Return material bodies and the number of exactly zero-area faces ignored.
+
+    The original mesh is preserved for the independent watertightness check.
+    Raise ValueError when the surface cannot be classified as oriented solids.
+    """
+    keep = mesh.area_faces != 0
+    ignored = int(np.count_nonzero(~keep))
+    if not keep.any():
+        raise ValueError("no nondegenerate faces")
+    if ignored:
+        mesh = mesh.copy()
+        mesh.update_faces(keep)
+        mesh.remove_unreferenced_vertices()
+
+    outers, cavities = [], []
+    for shell in mesh.split(only_watertight=False, repair=False):
+        if not shell.is_watertight or not shell.is_winding_consistent:
+            raise ValueError("open or inconsistently wound shell")
+        volume = shell.volume
+        if not np.isfinite(volume) or volume == 0:
+            raise ValueError("closed shell has zero or nonfinite signed volume")
+        if volume > 0:
+            outers.append(shell)
+        else:
+            cavities.append(shell)
+    if cavities:
+        outers = _attach_cavities(outers, cavities)
+    return outers, ignored
+
+
 def analyze_printability(stl_path, expect_bodies=1):
     mesh = trimesh.load(stl_path)
     ok = True
 
     # --- CHECK 1: BODY CONNECTIVITY (hard gate) ---------------------------
-    # Authoritative disconnection check. Filleted unions emit 5-9 phantom
-    # near-zero-volume slivers, so filter by volume before counting.
-    bodies = mesh.split(only_watertight=False)
-    real = [b for b in bodies if b.volume > 1.0]
-    slivers = len(bodies) - len(real)
-    print(f"Bodies: {len(real)} real ({slivers} slivers filtered)")
-    if len(real) != expect_bodies:
+    try:
+        bodies, ignored = material_bodies(mesh)
+    except ValueError as error:
+        print(f"Bodies: classification failed ({error})")
+        print(f"Watertight: {mesh.is_watertight}")
+        print("VERDICT: FAIL — DO NOT DELIVER")
+        return False
+    print(f"Bodies: {len(bodies)} material ({ignored} zero-area faces ignored)")
+    if len(bodies) != expect_bodies:
         ok = False
-        print(f"  *** FAIL: expected {expect_bodies}, got {len(real)} — PART IS DISCONNECTED ***")
-        for i, b in enumerate(real):
-            print(f"    body {i}: vol={b.volume:.1f}mm3 bbox={b.bounding_box.extents.round(1)} "
-                  f"centroid={b.centroid.round(1)}")
-        print("  -> Re-check §2b: embed sub-features >=1.5mm, don't fillet mating faces.")
-    if slivers > 0:
-        print(f"  note: {slivers} sliver artifacts are normal on filleted parts")
+        print(f"  *** FAIL: expected {expect_bodies} bodies, got {len(bodies)} ***")
+        for i, b in enumerate(bodies):
+            print(f"    body {i}: vol={b.volume:.6g}mm3 bbox={b.bounding_box.extents.round(3)} "
+                  f"centroid={b.centroid.round(3)}")
 
     # --- CHECK 2: watertight ----------------------------------------------
     print(f"Watertight: {mesh.is_watertight}")
@@ -181,15 +255,14 @@ def _slice_holes(m, axis, max_step=0.25):
 def check_body_gap(bodies, limits):
     """Check minimum solid clearance (mm) across the supplied STL bodies."""
     from itertools import combinations
-    from manifold3d import Error, Manifold, Mesh64
+    from manifold3d import Error
 
     if len(bodies) < 2:
         return False, "min_gap needs >= 2 bodies"
 
     solids = []
     for i, body in enumerate(bodies):
-        solid = Manifold(Mesh64(np.array(body.vertices, dtype=np.float64),
-                                np.array(body.faces, dtype=np.uint64)))
+        solid = _manifold(body)
         if solid.status() != Error.NoError or solid.is_empty():
             return False, f"min_gap could not measure body {i + 1}: {solid.status()}"
         solids.append(solid)
@@ -218,7 +291,7 @@ def assert_spec(path, spec):
     spec keys (all optional):
       bbox=(x,y,z) tol=0.3        overall size in the STL's axes
       volume=(lo,hi)              mm^3
-      bodies=1                    real bodies (volume > 1 mm^3); default 1
+      bodies=1                    connected material bodies, including their enclosed cavities; default 1
       watertight=True             default True
       holes=[{d, count, axis='Z', tol=0.15, through=True, depth=None,
               at=[(u,v),...], pos_tol=0.3, origin='world'|'bbox_min'|'bbox_center'}]
@@ -242,10 +315,15 @@ def assert_spec(path, spec):
         want = np.array(spec["bbox"], float)
         rep(np.all(np.abs(ext - want) <= tol), f"bbox {ext.round(2).tolist()} vs {want.tolist()} (+/-{tol})")
     rep(m.is_watertight == spec.get("watertight", True), f"watertight={m.is_watertight}")
-    real = [b for b in m.split(only_watertight=False) if b.volume > 1.0]
-    rep(len(real) == spec.get("bodies", 1), f"bodies={len(real)} vs {spec.get('bodies', 1)}")
+    try:
+        bodies, _ = material_bodies(m)
+    except ValueError as error:
+        rep(False, f"bodies: {error}")
+        print("\n".join(lines)); print("SPEC FAIL")
+        return False
+    rep(len(bodies) == spec.get("bodies", 1), f"bodies={len(bodies)} vs {spec.get('bodies', 1)}")
     if "min_gap" in spec:
-        rep(*check_body_gap(real, spec["min_gap"]))
+        rep(*check_body_gap(bodies, spec["min_gap"]))
     if "volume" in spec:
         lo, hi = spec["volume"]; rep(lo <= m.volume <= hi, f"volume {m.volume:.0f} in [{lo},{hi}]")
     used = set(); allc = {}

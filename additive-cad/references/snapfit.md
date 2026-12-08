@@ -95,11 +95,11 @@ if __name__ == "__main__":
         bp_, lp_ = f"/home/claude/snap_box_{mat}.stl", f"/home/claude/snap_lid_{mat}.stl"
         export_stl(box, bp_); export_stl(lid, lp_)
         for nm, p in [("box", bp_), ("lid", lp_)]:
-            m = trimesh.load(p)
-            real = [b for b in m.split(only_watertight=False) if b.volume > 1.0]
-            print(f"{mat} sc={sc} {nm}: solids={len(box.solids() if nm=='box' else lid.solids())} "
-                  f"real_bodies={len(real)} vol={m.volume:.0f} "
-                  f"{'OK' if len(real)==1 else '** SPLIT **'}")
+            import sys
+            sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+            from gates import analyze_printability
+            if not analyze_printability(p):
+                raise ValueError(f"{mat} {nm} failed printability checks")
 ```
 
 ## Usage

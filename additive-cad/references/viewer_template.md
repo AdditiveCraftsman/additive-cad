@@ -25,12 +25,6 @@ import trimesh, fast_simplification, numpy as np, base64
 def mesh_to_indexed_b64(stl_path, target_reduction=0.95, agg=10):
     mesh = trimesh.load(stl_path)
 
-    # Drop fillet-tessellation slivers, keep only real geometry
-    bodies = mesh.split(only_watertight=False)
-    real = [b for b in bodies if b.volume > 1.0]
-    if real:
-        mesh = real[0] if len(real) == 1 else trimesh.util.concatenate(real)
-
     if len(mesh.faces) > 1000:
         v, f = fast_simplification.simplify(
             mesh.vertices.astype(np.float32), mesh.faces.astype(np.int32),
