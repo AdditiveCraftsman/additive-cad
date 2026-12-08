@@ -178,6 +178,41 @@ def _slice_holes(m, axis, max_step=0.25):
         k["through"] = k["open_lo"] and k["open_hi"]
     return clusters, (u, v), step
 
+def check_body_gap(bodies, limits):
+    """Check minimum solid clearance (mm) across the supplied STL bodies."""
+    from itertools import combinations
+    from manifold3d import Error, Manifold, Mesh64
+
+    if len(bodies) < 2:
+        return False, "min_gap needs >= 2 bodies"
+
+    solids = []
+    for i, body in enumerate(bodies):
+        solid = Manifold(Mesh64(np.array(body.vertices, dtype=np.float64),
+                                np.array(body.faces, dtype=np.uint64)))
+        if solid.status() != Error.NoError or solid.is_empty():
+            return False, f"min_gap could not measure body {i + 1}: {solid.status()}"
+        solids.append(solid)
+
+    best = float("inf")
+    for i, j in combinations(range(len(bodies)), 2):
+        # MinGap caps its result at the search distance. A vertex pair gives
+        # a genuine upper bound even when the nearest points are on edges.
+        vertex_distances, _ = bodies[j].kdtree.query(bodies[i].vertices)
+        gap = solids[i].min_gap(solids[j], float(vertex_distances.min()))
+        if gap == 0:
+            # A zero lower limit permits touching, but never interpenetration.
+            intersection = solids[i] ^ solids[j]
+            if intersection.status() != Error.NoError:
+                return False, f"min_gap could not intersect bodies {i + 1} and {j + 1}"
+            if intersection.volume() > 0:
+                return False, f"bodies {i + 1} and {j + 1} overlap; clearance 0 mm"
+        best = min(best, gap)
+
+    lo, hi = limits
+    return lo <= best <= hi, f"min gap between bodies {best:.6g} mm (want {lo}-{hi})"
+
+
 def assert_spec(path, spec):
     """Check an exported STL against the requested spec. Returns True only if every line passes.
     spec keys (all optional):
@@ -209,19 +244,8 @@ def assert_spec(path, spec):
     rep(m.is_watertight == spec.get("watertight", True), f"watertight={m.is_watertight}")
     real = [b for b in m.split(only_watertight=False) if b.volume > 1.0]
     rep(len(real) == spec.get("bodies", 1), f"bodies={len(real)} vs {spec.get('bodies', 1)}")
-    if "min_gap" in spec:                                  # print-in-place / moving parts: closest distance between bodies
-        lo_g, hi_g = spec["min_gap"]
-        if len(real) < 2:
-            rep(False, "min_gap needs >= 2 bodies")
-        else:
-            best = (1e9, None)
-            for i in range(len(real)):
-                for j in range(len(real)):
-                    if i == j: continue
-                    _, d, _ = trimesh.proximity.closest_point(real[j], real[i].vertices)
-                    k = int(np.argmin(d))
-                    if d[k] < best[0]: best = (float(d[k]), real[i].vertices[k])
-            rep(lo_g <= best[0] <= hi_g, f"min gap between bodies {best[0]:.2f} mm at {np.round(best[1], 2).tolist()} (want {lo_g}-{hi_g})")
+    if "min_gap" in spec:
+        rep(*check_body_gap(real, spec["min_gap"]))
     if "volume" in spec:
         lo, hi = spec["volume"]; rep(lo <= m.volume <= hi, f"volume {m.volume:.0f} in [{lo},{hi}]")
     used = set(); allc = {}

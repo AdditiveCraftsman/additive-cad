@@ -190,6 +190,34 @@ class AuditTests(unittest.TestCase):
         self.crossing_bars(3, -0.1)
         self.gap(False)
 
+    def test_gap_contact_requires_zero_lower_bound(self):
+        self.crossing_bars(3, 0)
+        self.verdict(True, gates.assert_spec, {"bodies": 2, "min_gap": (0, 0)})
+        self.gap(False)
+        self.crossing_bars(3, -0.1)
+        self.verdict(False, gates.assert_spec, {"bodies": 2, "min_gap": (0, 0.8)})
+
+    def test_gap_excludes_containment_in_multibody_assembly(self):
+        self.mesh(box((3, 3, 3), (0, 0, 6.5)), box((10, 10, 10)), box((2, 2, 2)))
+        self.verdict(False, gates.assert_spec, {"bodies": 3, "min_gap": (0, 1)})
+
+    def test_gap_limits_apply_to_global_minimum(self):
+        # Binary-exact 0.5 mm gap between the last two solids.
+        self.mesh(box((2, 2, 2)), box((2, 2, 2), (20, 0, 0)),
+                  box((2, 2, 2), (22.5, 0, 0)))
+        self.verdict(True, gates.assert_spec, {"bodies": 3, "min_gap": (0.5, 0.5)})
+        self.verdict(False, gates.assert_spec, {"bodies": 3, "min_gap": (0.1, 0.49)})
+
+    def test_hinge_grader_crossed_bars(self):
+        from specs2 import hinge_gap
+
+        # Respect the grader's envelope so clearance alone determines the verdict.
+        for gap, expected in [(0.4, True), (0.01, False), (-0.1, False)]:
+            with self.subTest(gap=gap):
+                self.mesh(box((85, 29, 2)), box((84, 30, 2), (0, 0, 2 + gap)))
+                actual, detail = hinge_gap({"hinge": self.path})
+                self.assertEqual(actual, expected, detail)
+
     def test_snap_box_changes_when_lip_projection_changes(self):
         reference = ROOT / "additive-cad" / "references" / "snapfit.md"
         blocks = re.findall(r"```python\n(.*?)```", reference.read_text(encoding="utf-8"), re.S)

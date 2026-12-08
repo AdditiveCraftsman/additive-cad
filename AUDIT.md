@@ -104,3 +104,15 @@ The hashes below identify the retained local evidence files. A fresh run can dif
 2. **Print orientation and process.** Confirm the caller's allowed rotations and use one orientation throughout the report. Face-count overhang percentages depend on tessellation. Wall thickness samples at most 200 faces and includes multiple ray hits. Filament mass uses a fixed fill factor. These are advisory estimates; physical printing, slicer toolpaths, measured build volume, thread engagement, snap fatigue and hinge motion remain unverified.
 3. **Grader and templates.** Add negative deliverables, prompt-specific mutations and dependency-version runs before interpreting pass rates. This audit exercised all 15 case definitions on local geometry. Historical agent success rates, attempts and access to hidden specs were not reproduced. Only Windows x64, Python 3.12.16, build123d 0.13.0 and trimesh 5.2.2 were executed here. Other builds, backends and viewer runtimes remain open.
 4. **Hardware evidence.** Source-linked spot checks cover specific parts above. Other board variants, mounting coordinates, insert series, thermal settings and fit tables still need exact drawings, revisions and physical measurements where applicable. The test corpus establishes individual failure mechanisms; it gives no estimate of how often they occur in user designs.
+
+## Follow-up verification — clearance fix
+
+The original results above describe commit `1703e646`. The clearance gate and hinge grader now share a solid-distance check using the existing Manifold dependency. A vertex-pair distance sets the search radius. Manifold measures the gap inside that radius, including closest points on triangle edges. Positive-volume interference fails even when the requested range includes zero. The existing body filter still determines which solids reach this check. [Manifold measurement API](https://manifoldcad.org/docs/html/classmanifold_1_1_manifold.html)
+
+| Verification | Observed result |
+|---|---|
+| Crossed-bar fixtures | A 0.10 mm overlap and a 0.01 mm gap both failed the clearance requirement. A 0.40 mm gap passed. |
+| Additional controls | Contact at a zero lower bound, nested solids, global minimum across three bodies, inclusive clearance limits, and the hinge-grader fixtures all produced the expected verdicts. |
+| Complete existing regression suite | 29/29 passed. [Local transcript](runs/clearance-regression.txt) |
+| Adversarial suite | 13/30 passed, 17 failed, exit 1. All three clearance failures from the original audit passed, as did the four new test methods. The remaining 17 failure names match the prior non-clearance failures. [Local transcript](runs/clearance-audit.txt) |
+| Supplied reference cases | All six passed, including the hinge. Its measured static gap was 0.399875 mm on the exported STL. [Local grades](runs/clearance-grades.txt) |

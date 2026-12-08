@@ -38,8 +38,9 @@ ok = assert_spec("pi_mount.stl", {
   - Pick `at` where the feature is clean: a cavity slice at the height of a wall hole merges with the outside and has no inner loop.
   - Examples: box cavity `{"axis":"Z","at":10,"inner":(76,46)}`; funnel bore `{"axis":"Z","at":1,"inner":(11,11)}` and `{"at":29,"inner":(39,39)}`;
     window through a lip `{"axis":"Z","at":2.5,"inner":(84,44)}`; back recess `{"axis":"Z","at":0.5,"inner":(100,60)}`; pipe end `{"axis":"X","at":53,"extent":(20,20),"inner":(16,16)}`.
-- `min_gap=(lo, hi)`: for multi-body parts, closest distance between any two bodies. **Use it on every print-in-place or moving
-  assembly** with `(0.25, 0.8)`. Without it a 0.01 mm "clearance" passes every other gate and prints fused solid (this happened on a hinge test).
+- `min_gap=(lo, hi)` checks the closest solid-to-solid distance across the bodies retained by the body-count filter.
+  Both limits are inclusive. Touching surfaces have zero clearance. Overlapping solids fail even when the lower limit is zero.
+  For a print-in-place hinge, use a range such as `(0.25, 0.8)` mm. The measurement applies to the exported pose.
 - `origin`: `world` (default), `bbox_min`, or `bbox_center` (offsets added to the listed points).
 - `d` tolerance defaults to 0.15 mm (tessellated circles measure slightly small), position to 0.3 mm.
 - Output is one PASS/FAIL line per check, with the nearest mismatching feature on a failure.

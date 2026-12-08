@@ -41,12 +41,11 @@ def thread_mate(paths):
 def hinge_gap(paths):
     m = trimesh.load(paths["hinge"]); bodies = [b for b in m.split(only_watertight=False) if b.volume > 1.0]
     if len(bodies) != 2: return False, f"{len(bodies)} bodies (want 2)"
-    a, b = bodies
-    d1 = trimesh.proximity.closest_point(b, a.vertices)[1].min(); d2 = trimesh.proximity.closest_point(a, b.vertices)[1].min()
-    g = min(d1, d2)
+    from gates import check_body_gap
+    clearance_ok, detail = check_body_gap(bodies, (0.2, 0.8))
     ext = m.bounds[1] - m.bounds[0]
-    ok = 0.2 <= g <= 0.8 and 80 <= ext[0] <= 92 and abs(ext[1] - 30) <= 0.3 and 3.5 <= ext[2] <= 9.5
-    return ok, f"hinge: min gap between bodies {g:.2f} mm (want 0.2-0.8); extents {ext.round(1).tolist()} (want x 80-92, y 30, z 3.5-9.5)"
+    size_ok = 80 <= ext[0] <= 92 and abs(ext[1] - 30) <= 0.3 and 3.5 <= ext[2] <= 9.5
+    return clearance_ok and size_ok, f"hinge: {detail}; extents {ext.round(1).tolist()} (want x 80-92, y 30, z 3.5-9.5)"
 
 def probes(path, inside, outside):
     m = trimesh.load(path)
