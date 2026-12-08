@@ -9,11 +9,26 @@ Not part of the skill on purpose: generating agents must never see the specs.
 - `regress.py` library-drift regression: extracts the skill's code blocks and runs them. `python -I regress.py <outdir>` (exit code 1 on any failure).
 
 ## Run the ladder
-1. For each case in `specs.py`, start a FRESH agent with only the skill and the case `prompt` (verbatim), output dir run_dir/<id>/,
+1. For each case in `specs.py` and `specs2.py`, start a FRESH agent with only the skill and the case `prompt` (verbatim), output dir run_dir/<id>/,
    deliverables <id>.stl, <id>.step, report.json {"attempts", "gates_run", "notes"}. Do not show it the spec.
 2. `python -I grade.py run_dir` (uses `../additive-cad` from this repo; set `ADDITIVE_CAD_ROOT` to grade against an installed copy)
-3. Read the funnel: delivered -> valid -> spec-pass -> printable, plus attempts and the agents' notes.
+3. Read the per-case verdicts and cumulative totals in the console, or use `grades.json` for the case rows.
 4. Every failure becomes a skill fix or a new gate; add a regression test for it in regress.py.
+
+## Grader results
+
+Pass case IDs after the existing run directory to grade a subset. With no case IDs, every case in both spec files
+appears in the results, including missing deliveries. Each row records whether the geometry files are present,
+whether the pair is valid, and the spec and printability verdicts for valid pairs. The funnel counts a case
+at a stage only if it passed all preceding stages. Report metadata is marked `present`, `missing` or `invalid`.
+Reference geometry can pass without report metadata.
+
+A valid pair has a watertight STL, the expected material-body count and an importable STEP with the expected
+number of valid solids. The grader compares world bounds to 0.10 mm, volumes to 1%, and sampled surface distances
+in both directions to 0.10 mm. It tessellates the STEP with 0.01 mm linear deflection and samples up to 2,048
+vertices and 2,048 triangle centroids per mesh. This comparison can miss discrepancies between sampled points.
+
+The command exits 0 if every selected case passes, 1 if any case fails, and 2 for invalid CLI arguments.
 
 ## When to re-run
 After any skill edit, and after a build123d / trimesh version bump (run regress.py in a venv per version).

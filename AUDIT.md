@@ -170,3 +170,15 @@ The gate compares the STL's exported height with the configured build Z. It test
 | Published Pi plate | The tracked STL passed the CLI with all three example printers marked as fitting in the exported orientation. [Local transcript](runs/bed-pi.txt) |
 
 This check covers 0° and 90° layouts in a configured rectangular usable build volume. Diagonal layouts and slicer-generated footprints require separate verification.
+
+## Follow-up verification — evaluation delivery grading
+
+The grader includes a row for every selected case and returns exit 1 if any selected case fails. An omitted case selection grades all 15 known cases. Unknown IDs return exit 2. File presence determines the delivered column. Geometry validity requires a watertight STL and the expected material-body count, plus an importable STEP with the expected number of valid solids. Pair agreement checks world bounds within 0.10 mm, volume within 1%, and sampled surface distances within 0.10 mm in both directions. Missing and invalid report metadata are recorded separately. The printed funnel is cumulative, while JSON keeps separate spec and printability verdicts for valid pairs. [build123d import/export reference](https://build123d.readthedocs.io/en/stable/import_export.html)
+
+| Check | Observed result |
+|---|---|
+| Existing regression suite | 29/29 passed. [Local transcript](runs/delivery-regression.txt) |
+| Adversarial suite | 54/56 passed, two prior failures, exit 1. Both original delivery failures and six new grader controls passed. The shifted-hole STEP was rejected despite matching bounds and volume. [Local transcript](runs/delivery-audit.txt) |
+| Reference and lower-tier cases | 15/15 passed in a combined run with no case filter. [Local transcript](runs/delivery-grades.txt) |
+
+The surface check samples up to 2,048 vertices and 2,048 triangle centroids per mesh. Discrepancies between samples or under the tolerances can escape detection. The grader does not establish native CAD edit history or verify an agent's report claims.

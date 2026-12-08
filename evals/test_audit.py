@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from build123d import Box, Cylinder, Pos, Rot, export_stl
+from build123d import Box, Cylinder, Pos, Rot, export_step, export_stl
 import trimesh
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -404,26 +404,103 @@ class AuditTests(unittest.TestCase):
             return
         self.assertIsNone(profile["hole"], profile)
 
-    def test_grader_accounts_for_missing_selected_case(self):
-        result = subprocess.run([sys.executable, "-I", str(ROOT / "evals" / "grade.py"),
-                                 str(self.tmp), "t0a_plate"], capture_output=True, text=True)
-        rows = json.loads((self.tmp / "grades.json").read_text())
-        self.assertEqual([r["id"] for r in rows], ["t0a_plate"], result.stdout)
-        self.assertFalse(rows[0]["delivered"])
+    def grade(self, *cases):
+        return subprocess.run([sys.executable, "-X", "utf8", "-I", str(ROOT / "evals" / "grade.py"),
+                               str(self.tmp), *cases], capture_output=True, text=True, encoding="utf-8")
 
-    def test_grader_rejects_invalid_step(self):
+    def grade_rows(self):
+        return json.loads((self.tmp / "grades.json").read_text(encoding="utf-8"))
+
+    def plate_delivery(self, shift=0):
         case = self.tmp / "t0a_plate"
-        case.mkdir()
+        case.mkdir(exist_ok=True)
         plate = Box(60, 40, 8)
         for x in (-24, 24):
             for y in (-14, 14):
-                plate -= Pos(x, y, 0) * Cylinder(2.25, 12)
-        export_stl(plate, str(case / "t0a_plate.stl"))
-        (case / "t0a_plate.step").write_bytes(b"")
-        subprocess.run([sys.executable, "-I", str(ROOT / "evals" / "grade.py"),
-                        str(self.tmp), "t0a_plate"], capture_output=True)
-        row, = json.loads((self.tmp / "grades.json").read_text())
-        self.assertFalse(row["delivered"] and row["valid"], row)
+                plate -= Pos(x + shift, y, 0) * Cylinder(2.25, 12)
+        return case / "t0a_plate.stl", case / "t0a_plate.step", plate
+
+    def test_grader_accounts_for_missing_selected_case(self):
+        result = self.grade("t0a_plate")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        row, = self.grade_rows()
+        self.assertEqual(row["id"], "t0a_plate")
+        self.assertFalse(row["delivered"])
+        self.assertEqual(row["report"], "missing")
+        self.assertIn("delivered 0/1", result.stdout)
+
+    def test_grader_accounts_for_all_missing_cases(self):
+        from specs2 import CASES2
+
+        result = self.grade()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        rows = self.grade_rows()
+        self.assertEqual([row["id"] for row in rows], [case["id"] for case in CASES + CASES2])
+        self.assertFalse(any(row["delivered"] for row in rows))
+
+    def test_grader_rejects_unknown_case_id(self):
+        result = self.grade("typo")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unknown case IDs: typo", result.stderr)
+        self.assertFalse((self.tmp / "grades.json").exists())
+
+    def test_grader_rejects_invalid_step(self):
+        stl, step, plate = self.plate_delivery()
+        export_stl(plate, str(stl))
+        for content in (b"", b"this is not a STEP file"):
+            with self.subTest(content=content):
+                step.write_bytes(content)
+                result = self.grade("t0a_plate")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                row, = self.grade_rows()
+                self.assertTrue(row["delivered"])
+                self.assertFalse(row["valid"])
+                self.assertIn(".step:", row["detail"])
+
+    def test_grader_rejects_different_step_with_equal_bounds_and_volume(self):
+        stl, step, plate = self.plate_delivery()
+        _, _, shifted = self.plate_delivery(shift=1)
+        export_stl(plate, str(stl))
+        export_step(shifted, str(step))
+        result = self.grade("t0a_plate")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        row, = self.grade_rows()
+        self.assertFalse(row["valid"])
+        self.assertIn("STEP/STL sampled surfaces differ", row["detail"])
+
+    def test_grader_rejects_stl_that_cannot_be_parsed(self):
+        stl, step, plate = self.plate_delivery()
+        export_step(plate, str(step))
+        stl.write_bytes(b"this is not a mesh")
+        result = self.grade("t0a_plate")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        row, = self.grade_rows()
+        self.assertFalse(row["valid"])
+        self.assertIn(".stl:", row["detail"])
+
+    def test_grader_reports_failed_spec_and_preserves_printability_verdict(self):
+        stl, step, shifted = self.plate_delivery(shift=1)
+        export_stl(shifted, str(stl))
+        export_step(shifted, str(step))
+        (stl.parent / "report.json").write_text("[]", encoding="utf-8")
+        result = self.grade("t0a_plate")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        row, = self.grade_rows()
+        self.assertTrue(row["valid"] and row["printable"])
+        self.assertFalse(row["spec"])
+        self.assertEqual(row["report"], "invalid")
+        self.assertIn("printable 0/1", result.stdout)
+
+    def test_grader_accepts_matching_geometry_and_reads_report(self):
+        stl, step, plate = self.plate_delivery()
+        export_stl(plate, str(stl))
+        export_step(plate, str(step))
+        (stl.parent / "report.json").write_text('{"attempts": 2}', encoding="utf-8")
+        result = self.grade("t0a_plate")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        row, = self.grade_rows()
+        self.assertTrue(all(row[name] for name in ("delivered", "valid", "spec", "printable")))
+        self.assertEqual((row["report"], row["attempts"]), ("present", 2))
 
 
 if __name__ == "__main__":
