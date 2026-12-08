@@ -256,3 +256,16 @@ These probes measure only their sampled sections. A small defect between rays ca
 ## Reproduction — a floor defect between enclosure probes
 
 The enclosure regression now exports a matching STL/STEP pair with a 1 × 1 mm recess between the floor probe lines. The recess leaves 1.2 mm of material locally, below the 1.75 mm minimum. With the expected-failure marker disabled for reproduction, the test fails at the spec verdict because the grader reports delivered, valid, spec-pass and printable. The three existing enclosure tests still pass. Remove the marker once the enclosure grader rejects the fixture. [Targeted run](runs/between-probe-regression.txt) · [False-pass transcript](runs/between-probe-reproduction.txt)
+
+## Follow-up verification — whole-solid enclosure tolerance
+
+The rectangular T1a enclosure grader now compares the exported STL against two solids derived from the spec and its outside bounds. Required material has 1.75 mm walls and floor. Permitted material has 2.25 mm walls and floor. The comparison tries both permitted end-wall positions for the circular bore. Its exclusion volumes account for the existing bore position and diameter tolerances, which remain checked separately. Boolean subtraction reports missing and extra material separately with bounding coordinates relative to the box minimum. The mesh comparison ignores residual volumes of 0.00001 mm³ or less. The 26 ray probes remain available for thickness diagnostics. [Manifold Boolean operations](https://manifoldcad.org/docs/html/classmanifold_1_1_manifold.html)
+
+| Check | Observed result |
+|---|---|
+| Enclosure controls | 7/7 passed. The former expected failure now passes as a normal test. The 1 × 1 mm pocket still passes all sampled rays, while the solid comparison detects 0.55 mm³ of missing required floor material. A bump between the probes produces 0.55 mm³ of extra material. Variations inside the wall and bore tolerances pass. [Targeted transcript](runs/whole-enclosure-targeted.txt) |
+| Original regression suite | 29/29 passed. [Local transcript](runs/whole-enclosure-regression.txt) |
+| Adversarial suite | 78/78 passed. [Local transcript](runs/whole-enclosure-audit.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/whole-enclosure-grades.txt) |
+
+The envelopes describe the rectangular T1a model. They use the STL geometry and the existing tolerances. Geometry below numerical resolution and printed defects remain outside the check.

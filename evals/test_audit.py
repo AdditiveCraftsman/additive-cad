@@ -617,7 +617,7 @@ class AuditTests(unittest.TestCase):
         return body
 
     def test_enclosure_grader_accepts_either_end_wall_and_world_translation(self):
-        from specs import enclosure_thickness
+        from specs import enclosure_solid, enclosure_thickness
 
         requirements = next(case["spec"] for case in CASES if case["id"] == "t1a_box")
         for side in (-1, 1):
@@ -625,6 +625,8 @@ class AuditTests(unittest.TestCase):
                 self.solid(Pos(17, -31, 6) * self.enclosure_fixture(bore_sides=(side,)))
                 self.verdict(True, gates.assert_spec, requirements)
                 valid, detail = enclosure_thickness(self.path)
+                self.assertTrue(valid, detail)
+                valid, detail = enclosure_solid(self.path)
                 self.assertTrue(valid, detail)
 
     def test_enclosure_grader_rejects_shifted_cavity_and_local_thin_floor(self):
@@ -641,7 +643,6 @@ class AuditTests(unittest.TestCase):
                 self.assertFalse(valid, detail)
                 self.assertIn(expected, detail)
 
-    @unittest.expectedFailure  # Remove when whole-solid enclosure grading detects this pocket.
     def test_enclosure_grader_rejects_small_floor_pocket_between_probes(self):
         case = self.tmp / "t1a_box"
         case.mkdir()
@@ -651,11 +652,45 @@ class AuditTests(unittest.TestCase):
         export_stl(part, str(case / "t1a_box.stl"))
         export_step(part, str(case / "t1a_box.step"))
 
+        from specs import enclosure_thickness
+        sampled, detail = enclosure_thickness(case / "t1a_box.stl")
+        self.assertTrue(sampled, detail)  # The defect remains between the probes.
         result = self.grade("t1a_box")
         row, = self.grade_rows()
         self.assertTrue(row["delivered"] and row["valid"], result.stdout + result.stderr)
         self.assertFalse(row["spec"], result.stdout)
+        self.assertIn("missing required material: 0.55 mm³", row["detail"])
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_enclosure_solid_allows_local_variations_inside_tolerance(self):
+        from specs import enclosure_solid
+
+        body = self.enclosure_fixture()
+        recess = Pos(-14.5, -7.5, -13) * Box(1, 1, 0.4)
+        bump = Pos(14.5, 7.5, -13) * Box(1, 1, 0.4)
+        self.solid((body - recess) + bump)
+        passed, detail = enclosure_solid(self.path)
+        self.assertTrue(passed, detail)
+
+    def test_enclosure_solid_respects_allowed_bore_position_and_diameter(self):
+        from specs import enclosure_solid
+
+        shell = self.enclosure_fixture(bore_sides=())
+        bore = Pos(39, 0.2, 0.2) * Rot(Y=90) * Cylinder(3.05, 8)
+        self.solid(shell - bore)
+        case = next(candidate for candidate in CASES if candidate["id"] == "t1a_box")
+        self.verdict(True, gates.assert_spec, case["spec"])
+        passed, detail = enclosure_solid(self.path)
+        self.assertTrue(passed, detail)
+
+    def test_enclosure_solid_rejects_extra_material_between_probes(self):
+        from specs import enclosure_solid
+
+        bump = Pos(14.5, 7.5, -13) * Box(1, 1, 1.6)
+        self.solid(self.enclosure_fixture() + bump)
+        passed, detail = enclosure_solid(self.path)
+        self.assertFalse(passed, detail)
+        self.assertIn("extra material: 0.55 mm³", detail)
 
     def test_enclosure_grader_rejects_bores_in_both_end_walls(self):
         case = next(candidate for candidate in CASES if candidate["id"] == "t1a_box")

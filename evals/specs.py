@@ -52,6 +52,59 @@ def enclosure_thickness(path):
     return True, " | ".join(summary)
 
 
+def enclosure_solid(path):
+    """Check required and permitted material throughout the rectangular T1a box."""
+    from manifold3d import Error, Manifold
+    from gates import _manifold
+
+    mesh = trimesh.load_mesh(path)
+    if not mesh.is_volume:
+        return False, "enclosure comparison needs a closed positive-volume mesh"
+    width, depth, height = (float(value) for value in mesh.extents)
+    delivered = _manifold(mesh).translate(tuple(-mesh.bounds[0]))
+    if delivered.status() != Error.NoError or delivered.is_empty():
+        return False, f"cannot compare enclosure solid: {delivered.status()}"
+
+    outer = Manifold.cube((width, depth, height))
+
+    def shell(thickness):
+        cavity = Manifold.cube((width - 2 * thickness, depth - 2 * thickness, height))
+        return outer - cavity.translate((thickness, thickness, thickness))
+
+    required_shell = shell(1.75)
+    allowed_shell = shell(2.25)
+    # The bore check owns the 0.3 mm position and 0.15 mm diameter tolerances.
+    # Give its envelope both allowances, plus outward polygon correction.
+    segments = 96
+    radius_allowance = 0.3 + 0.15 / 2
+    inner_radius = 3 - radius_allowance
+    outer_radius = (3 + radius_allowance) / np.cos(np.pi / segments)
+    narrow_bore = Manifold.cylinder(4, inner_radius, circular_segments=segments).rotate((0, 90, 0))
+    wide_bore = Manifold.cylinder(4, outer_radius, circular_segments=segments).rotate((0, 90, 0))
+    volume_noise = 1e-5  # mm³, for numerical residue on coincident mesh surfaces
+
+    variants = []
+    for end, bore_start in (("X-min", -1), ("X-max", width - 3)):
+        bore_at = (bore_start, 25, 15)
+        required = required_shell - wide_bore.translate(bore_at)
+        allowed = allowed_shell - narrow_bore.translate(bore_at)
+        missing = required - delivered
+        extra = delivered - allowed
+        if any(region.status() != Error.NoError for region in (missing, extra)):
+            return False, f"solid comparison failed at the {end} bore candidate"
+        if missing.volume() <= volume_noise and extra.volume() <= volume_noise:
+            return True, f"whole-solid wall and floor envelope fits with an {end} bore"
+        variants.append((missing.volume() + extra.volume(), end, missing, extra))
+
+    _, end, missing, extra = min(variants, key=lambda variant: variant[0])
+    violations = []
+    for label, region in (("missing required material", missing), ("extra material", extra)):
+        if region.volume() > volume_noise:
+            bounds = [round(value, 3) for value in region.bounding_box()]
+            violations.append(f"{label}: {region.volume():.4g} mm³, local bounds {bounds}")
+    return False, f"whole-solid enclosure ({end} bore): " + " | ".join(violations)
+
+
 CASES = [
  dict(id="t0a_plate", tier=0,
   prompt="Make me a 60 x 40 x 8 mm mounting plate with a 4.5 mm hole in each corner, centered 6 mm in from each edge. Hole axes run through the 8 mm thickness.",
@@ -65,7 +118,7 @@ CASES = [
   prompt="Open-top box for electronics: 80 x 50 x 30 mm outside (80 long, 50 wide, 30 tall), 2 mm walls and floor. Put a 6 mm round hole through one of the two 50 mm-wide end walls, centered across the width and 15 mm up from the bottom.",
   spec={"bbox": (80, 50, 30), "volume": (21400, 22600),
         "holes": [{"d": 6, "axis": "X", "through": True, "count": 1, "origin": "bbox_min", "at": [(25, 15)]}],
-        "strict_holes": True}, extra=[enclosure_thickness]),
+        "strict_holes": True}, extra=[enclosure_thickness, enclosure_solid]),
  dict(id="t1b_lid", tier=1,
   prompt="A lid for an open-top box whose inside opening is 76 x 46 mm. The lid is a flat 80 x 50 x 2 mm plate with a 2 mm tall lip underneath that drops into the opening with 0.3 mm clearance on every side. Orient it with the plate at the top of the model and the lip pointing down.",
   spec={"bbox": (80, 50, 4)}, extra=[lip_fit]),
