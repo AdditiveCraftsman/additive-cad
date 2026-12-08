@@ -23,11 +23,18 @@ ok = assert_spec("pi_mount.stl", {
         {"d": 3.2, "axis": "X", "through": False, "depth": 4,         # blind hole, 4 deep
          "at": [(-4, -2)], "origin": "bbox_min"},                     # positions from bbox min
     ],
-    "strict_holes": True,                             # FAIL on any unlisted through-hole
+    "strict_holes": True,                             # reject unlisted circular through-holes on X, Y and Z
 })
 ```
 
 - Hole `at` coordinates are in the plane perpendicular to `axis`: Z -> (x, y), X -> (y, z), Y -> (z, x).
+- Every `at` position must match a distinct detected bore across all entries for that axis. When there are
+  overlapping tolerances, the gate finds an assignment across the whole axis.
+- An explicit `count` requires exactly that many bores matching the entry's diameter, depth and opening filters
+  on the axis. If fewer positions are listed than the count, the remaining bores may be anywhere on that axis.
+  Omit `count` for a position-only requirement.
+- `strict_holes: True` scans X, Y and Z, including with an empty or omitted hole list. Every detected circular
+  through-hole must be assigned to a requirement. Specify blind pockets explicitly when they matter to the design.
 - `through: True` requires both ends to open. A bore through one wall into a cavity counts as through.
   `through: False` requires exactly one open end. Use `through: None` in Python (`null` in JSON) when the
   opening type may be either. Existing specs that used `False` as a wildcard need this substitution.
@@ -51,7 +58,7 @@ ok = assert_spec("pi_mount.stl", {
   For a print-in-place hinge, use a range such as `(0.25, 0.8)` mm. The measurement applies to the exported pose.
 - `origin`: `world` (default), `bbox_min`, or `bbox_center` (offsets added to the listed points).
 - `d` tolerance defaults to 0.15 mm (tessellated circles measure slightly small), position to 0.3 mm.
-- Output is one PASS/FAIL line per check, with the nearest mismatching feature on a failure.
+- Output is one PASS/FAIL line per check, with the assigned bore or a reason when the requirement cannot be matched.
 
 ## Reading an existing part (before editing it)
 

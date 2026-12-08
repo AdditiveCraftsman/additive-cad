@@ -312,6 +312,96 @@ def check_body_gap(bodies, limits):
     return lo <= best <= hi, f"min gap between bodies {best:.6g} mm (want {lo}-{hi})"
 
 
+def _hole_matches(hole, requirement, step):
+    if abs(hole["d"] - requirement["d"]) > requirement.get("tol", 0.15):
+        return False
+    through = requirement.get("through", "open" not in requirement)
+    if through is True and not hole["through"]:
+        return False
+    if through is False and hole["open_lo"] == hole["open_hi"]:
+        return False
+    opening = requirement.get("open")
+    if opening == "+" and not (hole["open_hi"] and not hole["open_lo"]):
+        return False
+    if opening == "-" and not (hole["open_lo"] and not hole["open_hi"]):
+        return False
+    depth = requirement.get("depth")
+    return depth is None or abs(hole["depth"] - depth) <= max(0.5, 2 * step)
+
+
+def _assign_holes(checks, holes, strict):
+    """Match each requirement to a distinct hole when the constraints permit."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import min_weight_full_bipartite_matching
+
+    rows, cols, costs = [], [], []
+    for row, (_, candidates) in enumerate(checks):
+        for col in candidates:
+            rows.append(row)
+            cols.append(col)
+            costs.append(2 if strict and not holes[col]["through"] else 1)
+        # Private dummy column for an unmatched request. Missing a request
+        # costs more than all choices between through and blind holes.
+        rows.append(row)
+        cols.append(len(holes) + row)
+        costs.append(len(checks) + 2)
+    graph = csr_matrix((costs, (rows, cols)), shape=(len(checks), len(holes) + len(checks)))
+    _, chosen = min_weight_full_bipartite_matching(graph)
+    return chosen
+
+
+def _check_holes(mesh, requirements, strict, report):
+    by_axis = {axis: [] for axis in _AX} if strict else {}
+    for requirement in requirements:
+        by_axis.setdefault(requirement.get("axis", "Z"), []).append(requirement)
+
+    for axis, entries in by_axis.items():
+        try:
+            holes, (u, v), step = _slice_holes(mesh, axis)
+        except RuntimeError as error:
+            report(False, str(error))
+            continue
+        checks = []
+        for entry in entries:
+            candidates = [i for i, hole in enumerate(holes) if _hole_matches(hole, entry, step)]
+            label = f"holes d={entry['d']} axis {axis}"
+            positions = entry.get("at", [])
+            origin = entry.get("origin", "world")
+            offset = {"world": np.zeros(3), "bbox_min": mesh.bounds[0],
+                      "bbox_center": mesh.bounds.mean(0)}[origin][[u, v]]
+            for position in positions:
+                target = np.asarray(position, dtype=float) + offset
+                tolerance = entry.get("pos_tol", 0.3)
+                nearby = [i for i in candidates if np.linalg.norm(holes[i]["c"] - target) <= tolerance]
+                checks.append((f"{label} at {tuple(position)} ({origin})", nearby))
+
+            if "count" in entry or "at" not in entry:
+                count = entry.get("count", 0)
+                report(len(candidates) == count, f"{label}: found {len(candidates)} expected {count}")
+                if len(positions) > count:
+                    report(False, f"{label}: {len(positions)} requested positions exceed count {count}")
+                elif len(candidates) == count:
+                    for index in range(len(positions), count):
+                        checks.append((f"{label} instance {index + 1}/{count}", candidates))
+
+        used = set()
+        if checks:
+            for (label, candidates), index in zip(checks, _assign_holes(checks, holes, strict)):
+                if index < len(holes):
+                    hole = holes[index]
+                    used.add(index)
+                    report(True, f"{label} -> {hole['c'].round(3).tolist()} (world), "
+                                 f"d={hole['d']:.2f}, depth={hole['depth']:.2f}")
+                else:
+                    reason = "all matching bores allocated elsewhere" if candidates else "no matching bore"
+                    report(False, f"{label}: {reason}")
+
+        if strict:
+            extra = [(hole["c"].round(3).tolist(), round(hole["d"], 2))
+                     for i, hole in enumerate(holes) if hole["through"] and i not in used]
+            report(not extra, f"no unlisted through-holes on {axis}" + (f": {extra}" if extra else ""))
+
+
 def assert_spec(path, spec):
     """Check an exported STL against the requested spec. Returns True only if every line passes.
     spec keys (all optional):
@@ -322,7 +412,7 @@ def assert_spec(path, spec):
       holes=[{d, count, axis='Z', tol=0.15, through=True, depth=None,
               at=[(u,v),...], pos_tol=0.3, origin='world'|'bbox_min'|'bbox_center'}]
          axis Z -> (u,v)=(x,y); X -> (y,z); Y -> (z,x). Circular loops only (slots are ignored).
-      strict_holes=False          True: FAIL on any circular hole not listed in the spec
+      strict_holes=False          True: fail on unlisted circular through-holes on X, Y or Z
       min_gap=(lo, hi)            multi-body parts: closest distance between any two bodies, mm
                                   (print-in-place hinges/joints: use (0.25, 0.8); catches gaps that are really ~0)
       holes[].through=True|False|None    both ends open, one end open, or either
@@ -353,50 +443,7 @@ def assert_spec(path, spec):
         rep(*check_body_gap(bodies, spec["min_gap"]))
     if "volume" in spec:
         lo, hi = spec["volume"]; rep(lo <= m.volume <= hi, f"volume {m.volume:.0f} in [{lo},{hi}]")
-    used = set(); allc = {}
-    for h in spec.get("holes", []):
-        axis = h.get("axis", "Z")
-        if axis not in allc:
-            try:
-                allc[axis] = _slice_holes(m, axis)
-            except RuntimeError as error:
-                rep(False, str(error))
-                allc[axis] = None
-        if allc[axis] is None:
-            continue
-        cl, (u, v), step = allc[axis]
-        origin = {"world": np.zeros(3), "bbox_min": m.bounds[0], "bbox_center": m.bounds.mean(0)}[h.get("origin", "world")]
-        off = np.array([origin[u], origin[v]])
-        dtol = h.get("tol", 0.15); thr = h.get("through", "open" not in h)
-        def okc(k):
-            if abs(k["d"] - h["d"]) > dtol: return False
-            if thr is True and not k["through"]: return False
-            if thr is False and k["open_lo"] == k["open_hi"]: return False
-            if h.get("open") == "+" and not (k["open_hi"] and not k["open_lo"]): return False   # opens toward +axis only
-            if h.get("open") == "-" and not (k["open_lo"] and not k["open_hi"]): return False   # opens toward -axis only
-            if h.get("depth") is not None and abs(k["depth"] - h["depth"]) > max(0.5, 2 * step): return False
-            return True
-        cand = [i for i, k in enumerate(cl) if okc(k)]
-        label = f"holes d={h['d']} axis {axis}"
-        if "at" in h:
-            ptol = h.get("pos_tol", 0.3)
-            for pt in h["at"]:
-                tgt = np.array(pt, float) + off
-                hit = [i for i in cand if np.linalg.norm(cl[i]["c"] - tgt) <= ptol]
-                if hit:
-                    msg = f"{label} at {tuple(pt)} (found {(cl[hit[0]]['c'] - off).round(2).tolist()}, d={cl[hit[0]]['d']:.2f}, depth={cl[hit[0]]['depth']:.1f})"
-                else:
-                    near = sorted(cl, key=lambda k: np.linalg.norm(k["c"] - tgt))[:1]
-                    msg = f"{label} at {tuple(pt)} - " + (
-                        f"nearest circular loop at {(near[0]['c'] - off).round(2).tolist()} d={near[0]['d']:.2f} depth={near[0]['depth']:.1f} (through={near[0]['through']}) does not match"
-                        if near else "no circular holes found on this axis")
-                rep(hit, msg)
-                used.update(hit[:1])
-        if "count" in h or "at" not in h:
-            n = h.get("count", len(h.get("at", [])))
-            rep(len(cand) == n, f"{label}: found {len(cand)} expected {n}")
-            used.update(cand)
-        elif "count" not in h: pass
+    _check_holes(m, spec.get("holes", []), spec.get("strict_holes", False), rep)
     for s in spec.get("sections", []):
         a = _AX[s.get("axis", "Z")]; u, v = (a + 1) % 3, (a + 2) % 3
         z = s["at"] + (m.bounds[0][a] if s.get("rel", True) else 0.0)
@@ -425,13 +472,6 @@ def assert_spec(path, spec):
             else:
                 rep(abs(best[1] - s["inner"][0]) <= st and abs(best[2] - s["inner"][1]) <= st,
                     f"{tag} inner void {best[1]:.2f} x {best[2]:.2f} vs {s['inner']} (+/-{st})")
-    if spec.get("strict_holes"):
-        for ax, result in allc.items():
-            if result is None:
-                continue
-            cl, _, _ = result
-            extra = [k for i, k in enumerate(cl) if i not in used and k["through"]]
-            rep(not extra, f"no unlisted through-holes on {ax}" + (f": {[(k['c'].round(1).tolist(), round(k['d'],2)) for k in extra]}" if extra else ""))
     print("\n".join(lines)); print("SPEC", "PASS" if ok else "FAIL")
     return ok
 

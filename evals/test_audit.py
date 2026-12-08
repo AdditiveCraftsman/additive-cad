@@ -258,6 +258,40 @@ class AuditTests(unittest.TestCase):
         hole = {"d": 2, "count": 2, "at": [(-1.5, 0), (1.5, 0)], "pos_tol": 1.6}
         self.verdict(False, gates.assert_spec, {"holes": [hole], "strict_holes": True})
 
+    def test_strict_requires_no_y_bore_with_omitted_holes(self):
+        self.solid(Box(20, 20, 10) - Rot(X=90) * Cylinder(2, 25))
+        self.verdict(False, gates.assert_spec, {"strict_holes": True})
+
+    def test_strict_accepts_declared_bores_on_distinct_axes(self):
+        self.cross_axis_holes()
+        holes = [{"d": 4, "count": 1}, {"axis": "X", "d": 3, "count": 1}]
+        self.verdict(True, gates.assert_spec, {"holes": holes, "strict_holes": True})
+
+    def test_strict_assigns_flexible_request_to_cover_through_bore(self):
+        self.solid(Box(24, 24, 10) - Pos(-5, 0, 4) * Cylinder(2, 4)
+                   - Pos(5, 0, 0) * Cylinder(2, 15))
+        hole = {"d": 4, "through": None, "at": [(0, 0)], "pos_tol": 5.1}
+        self.verdict(True, gates.assert_spec, {"holes": [hole], "strict_holes": True})
+        self.verdict(True, gates.assert_spec, {"holes": [{"d": 4, "count": 1}], "strict_holes": True})
+
+    def test_hole_assignment_handles_competing_tolerances_across_entries(self):
+        self.solid(Box(20, 20, 10) - Cylinder(1, 15) - Pos(4, 0, 0) * Cylinder(1, 15))
+        flexible = {"d": 2, "at": [(1, 0)], "pos_tol": 3.1}
+        constrained = {"d": 2, "at": [(0, 0)]}
+        for sequence in ([flexible, constrained], [constrained, flexible]):
+            with self.subTest(sequence=sequence):
+                self.verdict(True, gates.assert_spec, {"holes": sequence, "strict_holes": True})
+
+    def test_hole_assignment_prevents_reuse_by_count_only_entry(self):
+        self.solid(Box(20, 20, 10) - Cylinder(2, 15))
+        holes = [{"d": 4, "count": 1}, {"d": 4, "at": [(0, 0)]}]
+        self.verdict(False, gates.assert_spec, {"holes": holes})
+
+    def test_hole_explicit_count_remains_exact_without_strict_mode(self):
+        self.solid(Box(20, 20, 10) - Cylinder(1, 15) - Pos(4, 0, 0) * Cylinder(1, 15))
+        self.verdict(False, gates.assert_spec, {"holes": [{"d": 2, "count": 1, "at": [(0, 0)]}]})
+        self.verdict(True, gates.assert_spec, {"holes": [{"d": 2, "count": 2, "at": [(0, 0)]}]})
+
     def test_control_bed_allows_yaw(self):
         self.set_bed((10, 25, 25))
         self.mesh(box((20, 8, 4)))

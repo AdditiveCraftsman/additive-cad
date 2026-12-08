@@ -143,3 +143,16 @@ The spec now interprets `through: False` as exactly one opening. Callers that us
 | Supplied reference models and independent lower-tier controls | 6/6 and 9/9 passed, including the through-wall bore, stepped bore and four-pilot enclosure. [Reference grades](runs/blind-final-truth.txt) · [Lower-tier grades](runs/blind-final-lower.txt) |
 
 Depth remains slice-derived. The gate uses a local window to distinguish near end obstructions from distant walls and samples five axial rays per candidate. Narrow cavities, oblique or complex passages, and features below mesh or ray precision remain limits of the approach.
+
+## Follow-up verification — strict hole checks and distinct assignment
+
+Strict mode now scans X, Y and Z even when the hole list is empty or omitted. The strict scope is detected circular through-bores. Each axis tracks its own assigned features. A one-to-one assignment covers position and count requirements together. It resolves overlapping tolerances across entries and favours through-bore coverage in strict mode when a request allows either opening type. Explicit counts still require exactly the requested number of diameter, depth and opening matches on their axis. [SciPy sparse matching API](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.min_weight_full_bipartite_matching.html)
+
+| Check | Observed result |
+|---|---|
+| Existing regressions | 29/29 passed. [Local transcript](runs/strict-regression.txt) |
+| Adversarial suite | 42/48 passed, six prior failures, exit 1. All four original strict and position failures disappeared. All six added controls passed. [Local transcript](runs/strict-audit.txt) |
+| Supplied reference models and independent lower-tier controls | 6/6 and 9/9 passed. [Reference grades](runs/strict-truth.txt) · [Lower-tier grades](runs/strict-lower.txt) |
+| Published Pi wall plate | Isolated rebuild passed all eight location checks, all three strict-axis checks and printability. [Local transcript](runs/strict-pi.txt) |
+
+All-axis mode still uses the existing circular-hole detector and its sampling limits. Angled bores, slots and other non-circular openings require separate geometric checks. Blind openings can be constrained with explicit hole requirements.
