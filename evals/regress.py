@@ -233,21 +233,15 @@ def _():
 
 @test("threads: printed bolt+nut pair screws together (helical screw-in test)")
 def _():
-    import numpy as np
-    from trimesh.transformations import rotation_matrix as RM
     import threads
-    ns["make_external_thread"] = threads.make_external_thread; ns["make_internal_thread"] = threads.make_internal_thread
-    bolt = ns["make_external_thread"](6.0, 1.0, 20); nut = ns["make_internal_thread"](6.0, 1.0, 8, clearance=0.4, wall=3.0)
-    export_stl(bolt, "pb.stl"); export_stl(nut, "pn.stl")
-    b = trimesh.load("pb.stl"); n0 = trimesh.load("pn.stl"); n0.apply_translation([0,0,6]); worst = 0.0; det = []
-    for phi in (0, 90, 180, 270):
-        best = 1e9
-        for sgn in (1, -1):
-            n = n0.copy(); n.apply_transform(RM(np.radians(phi), [0,0,1])); n.apply_translation([0,0,sgn*phi/360.0])
-            i = trimesh.boolean.intersection([b, n], engine="manifold"); best = min(best, i.volume if len(i.faces) else 0.0)
-        det.append(round(best,2)); worst = max(worst, best)
-    assert worst <= 3.0, f"interference {det}"
-    return f"interference at 0/90/180/270: {det}"
+    bolt = threads.make_external_thread(6.0, 1.0, 20)
+    nut = threads.make_internal_thread(6.0, 1.0, 8, clearance=0.4, wall=3.0)
+    export_stl(bolt, "pb.stl")
+    export_stl(nut, "pn.stl")
+    passed, detail = gates.check_thread_mating(trimesh.load_mesh("pb.stl"),
+                                             trimesh.load_mesh("pn.stl"), pitch=1.0)
+    assert passed, detail
+    return detail
 
 @test("gotcha: BuildLine(Plane.XZ) with 2D tuples stays in XY")
 def _():

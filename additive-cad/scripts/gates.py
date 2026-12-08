@@ -319,6 +319,60 @@ def check_body_gap(bodies, limits):
     return lo <= best <= hi, f"min gap between bodies {best:.6g} mm (want {lo}-{hi})"
 
 
+def check_thread_mating(stud, nut, pitch):
+    """Sample a right-hand, single-start screw-in along the exported Z axes."""
+    from manifold3d import Error
+
+    if not np.isfinite(pitch) or pitch <= 0:
+        raise ValueError("thread pitch must be finite and positive")
+    solids = []
+    for label, mesh in (("stud", stud), ("nut", nut)):
+        if not mesh.is_volume:
+            return False, f"{label} is not a closed positive-volume mesh"
+        solid = _manifold(mesh)
+        if solid.status() != Error.NoError or solid.is_empty():
+            return False, f"cannot validate {label}: {solid.status()}"
+        center = mesh.bounds.mean(axis=0)
+        solids.append(solid.translate((-center[0], -center[1], -mesh.bounds[0, 2])))
+    stud_solid, nut_solid = solids
+    height, nut_height = stud.extents[2], nut.extents[2]
+    if nut_height > height:
+        return False, "nut is longer than the stud"
+    engaged_z = (height - nut_height) / 2
+    tolerance = 0.01  # mm³ comparison allowance for tessellated surfaces
+
+    def interference(z, phase):
+        # On a right-hand thread, positive rotation about +Z implies
+        # positive axial travel. Both decrease during insertion from +Z.
+        angle = (phase + 360 * (z - engaged_z) / pitch) % 360
+        overlap = stud_solid ^ nut_solid.rotate((0, 0, angle)).translate((0, 0, z))
+        if overlap.status() != Error.NoError or not np.isfinite(overlap.volume()):
+            raise ValueError(f"thread intersection could not be measured at nut base Z={z:.3f} mm")
+        return overlap.volume()
+
+    # STL files can be exported with arbitrary azimuth. Choose a phase
+    # at full engagement, then keep it fixed for the entire insertion.
+    phases = sorted((interference(engaged_z, phase), phase) for phase in range(0, 360, 15))
+    steps = int(np.ceil(12 * height / pitch))
+    travel = np.linspace(height, 0, steps + 1)
+    failure = f"no starting phase at full engagement (least overlap {phases[0][0]:.4g} mm³)"
+    for engaged_overlap, phase in phases:
+        if engaged_overlap > tolerance:
+            break
+        worst = engaged_overlap
+        for z in travel:
+            overlap = interference(z, phase)
+            if overlap > tolerance:
+                failure = (f"fixed-phase insertion interferes by {overlap:.4g} mm³ "
+                           f"at nut base Z={z:.3f} mm (limit {tolerance:g} mm³)")
+                break
+            worst = max(worst, overlap)
+        else:
+            return True, (f"right-hand insertion: {len(travel)} poses over {height:.3g} mm, "
+                          f"maximum overlap {worst:.4g} mm³")
+    return False, failure
+
+
 def _hole_matches(hole, requirement, step):
     if abs(hole["d"] - requirement["d"]) > requirement.get("tol", 0.15):
         return False

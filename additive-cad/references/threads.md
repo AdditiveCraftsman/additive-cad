@@ -29,10 +29,12 @@ When printed threads ARE requested, use the helical sweep templates below.
 
 ## Thread Templates (verified)
 
-Verified on build123d 0.11 and 0.13 (dimensions, volume, single watertight body, and a
-coaxial mating test: clearance pair = 0.00 mm3 interference, oversize control = collision).
-Do NOT trust `volume > 0` as a check for threads; the previous templates passed it while
-being geometrically wrong.
+The M6 × 1 template is checked with `check_thread_mating` from `scripts/gates.py`. It aligns the
+exported vertical axes using the XY bounds, searches starting azimuths at 15° intervals, then keeps a
+single phase and a right-hand lead of one pitch per turn. The nut travels from first contact to the
+stud base, with no more than 30° between samples. Each sampled pose must stay within 0.01 mm³
+of mesh overlap. This is a geometric check on the exported meshes. It can miss interference between
+samples and does not measure printed fit or turning force.
 
 Rules baked into the code (each one caused a real failure):
 - `Helix` must be built OUTSIDE `BuildPart` (0.12+ raises RuntimeError inside it).
@@ -42,7 +44,7 @@ Rules baked into the code (each one caused a real failure):
 - External thread: helix stops 1 pitch short of each end (`length - 2*pitch`) so the thread runs out inside the body.
 - Internal thread: the groove must exit through BOTH faces (build 2 pitches longer each end, then trim with `&`). A groove that stops short leaves unthreaded end rings that block the bolt (a screw-in test found 4 mm3 of interference at every rotation).
 - ISO radii: external minor = D/2 - 0.6134P; internal minor = (D - 1.0825P)/2.
-- **Splitting clearance for a printed bolt+nut pair:** keep the bolt at nominal (`clearance=0`, so it also fits metal hardware) and put the whole 0.3-0.5 mm on the nut (`clearance=0.4`). Say which split you used. Verified by a screw-in test (nut turned and advanced one pitch per revolution): 0 mm3 interference.
+- **Splitting clearance for a printed stud and nut:** add the stud's diametral reduction and the nut's diametral enlargement to get the total. For the M6 × 1 reference use `clearance=0` on the stud and `clearance=0.4` on the nut. The evaluation checks the sampled crest-to-groove diameter difference against 0.40 ± 0.05 mm.
 - `clearance` is diametral: external tip shrinks, internal groove grows. Start at 0.3-0.4 for FDM.
 
 ```python

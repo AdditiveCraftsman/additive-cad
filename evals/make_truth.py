@@ -12,7 +12,7 @@ import os
 sys.path.insert(0, str(pathlib.Path(os.environ.get("ADDITIVE_CAD_ROOT", str(pathlib.Path(__file__).resolve().parent.parent / "additive-cad"))) / "scripts"))
 import threads
 ns = {"make_external_thread": threads.make_external_thread, "make_internal_thread": threads.make_internal_thread}
-save("t4a_thread_pair", "bolt", ns["make_external_thread"](6, 1, 20, clearance=0.4))
+save("t4a_thread_pair", "bolt", ns["make_external_thread"](6, 1, 20))
 save("t4a_thread_pair", "nut", ns["make_internal_thread"](6, 1, 8, clearance=0.4, wall=3.0))
 
 # t5a: print-in-place hinge, axis along Y at x=0, z=4

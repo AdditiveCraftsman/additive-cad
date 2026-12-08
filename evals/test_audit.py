@@ -381,6 +381,60 @@ class AuditTests(unittest.TestCase):
                 actual, detail = hinge_gap({"hinge": self.path})
                 self.assertEqual(actual, expected, detail)
 
+    def thread_pair(self, stud_clearance=0, nut_clearance=0.4, nut_pitch=1.0):
+        from threads import make_external_thread, make_internal_thread
+
+        stud = make_external_thread(6, 1, 20, clearance=stud_clearance)
+        nut = make_internal_thread(6, nut_pitch, 8, clearance=nut_clearance, wall=3)
+        return stud, nut
+
+    def thread_meshes(self, stud, nut):
+        paths = {"bolt": self.tmp / "bolt.stl", "nut": self.tmp / "nut.stl"}
+        for name, solid in (("bolt", stud), ("nut", nut)):
+            export_stl(solid, str(paths[name]))
+        return paths, trimesh.load_mesh(paths["bolt"]), trimesh.load_mesh(paths["nut"])
+
+    def test_thread_mating_accepts_independent_export_azimuth_and_position(self):
+        stud, nut = self.thread_pair()
+        paths, _, _ = self.thread_meshes(stud, Pos(11, -7, 4) * Rot(Z=23) * nut)
+        from specs2 import thread_mate, thread_profiles
+        valid, detail = thread_profiles(paths)
+        self.assertTrue(valid, detail)
+        valid, detail = thread_mate(paths)
+        self.assertTrue(valid, detail)
+        self.assertIn("241 poses", detail)
+
+    def test_thread_mating_rejects_wrong_pitch(self):
+        _, stud, nut = self.thread_meshes(*self.thread_pair(nut_pitch=0.8))
+        valid, detail = gates.check_thread_mating(stud, nut, pitch=1.0)
+        self.assertFalse(valid, detail)
+
+    def test_thread_mating_rejects_wrong_handedness(self):
+        _, stud, nut = self.thread_meshes(*self.thread_pair())
+        nut.apply_transform([[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+        valid, detail = gates.check_thread_mating(stud, nut, pitch=1.0)
+        self.assertFalse(valid, detail)
+
+    def test_thread_mating_rejects_mouth_interference(self):
+        stud, nut = self.thread_pair()
+        ring = Cylinder(3.5, 0.2) - Cylinder(2.35, 0.5)
+        _, stud, nut = self.thread_meshes(stud, nut + Pos(0, 0, 0.2) * ring)
+        self.assertTrue(nut.is_volume)
+        valid, detail = gates.check_thread_mating(stud, nut, pitch=1.0)
+        self.assertFalse(valid, detail)
+        self.assertIn("overlap", detail)
+
+    def test_thread_profile_rejects_doubled_diametral_clearance(self):
+        from specs2 import thread_profiles
+
+        paths, _, _ = self.thread_meshes(*self.thread_pair(stud_clearance=0.4))
+        valid, detail = thread_profiles(paths)
+        self.assertFalse(valid, detail)
+        self.assertIn("clearance 0.800", detail)
+        paths, _, _ = self.thread_meshes(*self.thread_pair(stud_clearance=0.2, nut_clearance=0.2))
+        valid, detail = thread_profiles(paths)
+        self.assertTrue(valid, detail)
+
     def insert_template(self):
         reference = ROOT / "additive-cad" / "references" / "threads.md"
         blocks = re.findall(r"```python\n(.*?)```", reference.read_text(encoding="utf-8"), re.S)

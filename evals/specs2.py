@@ -8,35 +8,47 @@ def _slice_radii(m, z):
     if len(seg) == 0: return None
     p = seg.reshape(-1, 3)[:, :2]; r = np.hypot(p[:, 0], p[:, 1]); return r.min(), r.max()
 
-def bolt_profile(paths):
-    m = trimesh.load(paths["bolt"]); z0 = m.bounds[0][2]
-    rs = [_slice_radii(m, z0 + z) for z in np.linspace(5, 15, 11)]
-    rmax = max(r[1] for r in rs); rmin = min(r[0] for r in rs)
-    ok = 2.75 <= rmax <= 3.01 and 2.15 <= rmin <= 2.65 and rmax - rmin > 0.25
-    return ok, f"bolt radii over mid-length: min {rmin:.2f} max {rmax:.2f} (want max 2.75-3.01, min 2.15-2.65, spread >0.25)"
+def _bolt_radii(mesh):
+    z0 = mesh.bounds[0][2]
+    radii = [_slice_radii(mesh, z0 + z) for z in np.linspace(5, 15, 11)]
+    return min(r[0] for r in radii), max(r[1] for r in radii)
 
-def nut_profile(paths):
-    m = trimesh.load(paths["nut"]); z0 = m.bounds[0][2]
-    rs = []
+
+def _nut_radii(mesh):
+    z0 = mesh.bounds[0][2]
+    radii = []
     for z in np.linspace(1.5, 6.5, 11):
-        seg = trimesh.intersections.mesh_plane(m, [0, 0, 1], [0, 0, z0 + z]).reshape(-1, 3)[:, :2]
-        r = np.hypot(seg[:, 0], seg[:, 1]); rs.append(r[r < 5.5])       # keep bore-side points only
-    allr = np.concatenate(rs); rmin, rmax = allr.min(), allr.max()
-    ok = 2.2 <= rmin <= 2.75 and 3.0 <= rmax <= 3.45 and rmax - rmin > 0.25
-    return ok, f"nut bore radii: min {rmin:.2f} max {rmax:.2f} (want min 2.2-2.75, groove max 3.0-3.45)"
+        segments = trimesh.intersections.mesh_plane(mesh, [0, 0, 1], [0, 0, z0 + z])
+        x, y = segments.reshape(-1, 3)[:, :2].T
+        r = np.hypot(x, y)
+        radii.append(r[r < 5.5])  # keep bore-side points only
+    values = np.concatenate(radii)
+    return values.min(), values.max()
+
+
+def _centered_thread(path):
+    mesh = trimesh.load_mesh(path)
+    x, y, _ = mesh.bounds.mean(axis=0)
+    mesh.apply_translation((-x, -y, 0))
+    return mesh
+
+
+def thread_profiles(paths):
+    bolt_min, bolt_max = _bolt_radii(_centered_thread(paths["bolt"]))
+    nut_min, nut_max = _nut_radii(_centered_thread(paths["nut"]))
+    bolt_ok = 2.75 <= bolt_max <= 3.01 and 2.15 <= bolt_min <= 2.65 and bolt_max - bolt_min > 0.25
+    nut_ok = 2.2 <= nut_min <= 2.75 and 3.0 <= nut_max <= 3.45 and nut_max - nut_min > 0.25
+    clearance = 2 * (nut_max - bolt_max)
+    clearance_ok = abs(clearance - 0.4) <= 0.05
+    return bolt_ok and nut_ok and clearance_ok, (
+        f"bolt radii {bolt_min:.3f}–{bolt_max:.3f}, nut bore radii {nut_min:.3f}–{nut_max:.3f} mm, "
+        f"diametral crest-to-groove clearance {clearance:.3f} mm (want 0.40 ± 0.05)")
+
 
 def thread_mate(paths):
-    from trimesh.transformations import rotation_matrix as RM, translation_matrix as TM
-    b = trimesh.load(paths["bolt"]); n0 = trimesh.load(paths["nut"])
-    n0.apply_translation([0, 0, 6 - n0.bounds[0][2]]); worst = 0.0; detail = []
-    for phi in (0, 90, 180, 270):
-        best = 1e9
-        for sgn in (1, -1):
-            n = n0.copy(); n.apply_transform(RM(np.radians(phi), [0, 0, 1])); n.apply_translation([0, 0, sgn * phi / 360.0])
-            i = trimesh.boolean.intersection([b, n], engine="manifold")
-            best = min(best, i.volume if len(i.faces) else 0.0)
-        detail.append(round(best, 2)); worst = max(worst, best)
-    return worst <= 3.0, f"mating interference mm3 at 0/90/180/270 deg (best handedness): {detail} (want <= 3.0)"
+    from gates import check_thread_mating
+    return check_thread_mating(trimesh.load_mesh(paths["bolt"]), trimesh.load_mesh(paths["nut"]), pitch=1.0)
+
 
 def hinge_gap(paths):
     from gates import check_body_gap, material_bodies
@@ -105,7 +117,7 @@ CASES2 = [
  dict(id="t4a_thread_pair", tier=4, files=["bolt", "nut"],
   prompt="Make an M6 x 1.0 threaded stud (no head) 20 mm long, and a matching nut 8 mm thick with a 12 mm round outside diameter. Both will be printed on an FDM printer and the nut has to turn on the stud by hand, so allow 0.4 mm total (diametral) clearance in the threads. Axes vertical, each part standing on its flat end. Two separate parts: t4a_thread_pair_bolt and t4a_thread_pair_nut.",
   specs={"bolt": {"bbox": (5.9, 5.9, 20), "tol": 0.35}, "nut": {"bbox": (12, 12, 8), "tol": 0.3}},
-  extra=[bolt_profile, nut_profile, thread_mate]),
+  extra=[thread_profiles, thread_mate]),
  dict(id="t5a_hinge", tier=5, files=["hinge"],
   prompt="A print-in-place hinge, one STL, two separate bodies that can rotate against each other after printing. Two flat leaves, each 40 mm long (X) x 30 mm wide (Y) x 3 mm thick, lying flat on the bed with their long faces down, joined along a 30 mm edge by a pin hinge whose axis runs along Y. Barrel outside diameter 8 mm, pin diameter 4 mm, 0.4 mm clearance between all moving parts so they do not fuse when printed.",
   specs={"hinge": {"watertight": True, "bodies": 2, "min_gap": (0.25, 0.8)}}, extra=[hinge_gap]),

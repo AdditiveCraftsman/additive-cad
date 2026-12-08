@@ -221,3 +221,19 @@ The Ruthex RX-series drawing gives the installation bore d3 and a minimum drilli
 | Adversarial suite | 66/66 passed. [Local transcript](runs/insert-audit.txt) |
 
 The existing T2b evaluation still measures the dimensions explicitly requested in its prompt. Nominal cutter dimensions have been checked in CAD and STL. Installed fit, temperature, pull-out strength and dimensional compensation still require printed samples.
+
+## Follow-up verification — thread-mating validation
+
+The M6 × 1 reference uses a nominal stud and 0.40 mm diametral enlargement at the nut groove. The grader samples both profiles and checks the measured crest-to-groove clearance against 0.40 ± 0.05 mm. The former reference used 0.40 mm on each side of the pair and measured approximately 0.80 mm total.
+
+The shared mating check aligns the vertical mesh axes from their XY bounds and searches initial azimuths in 15° increments at a fully engaged position. It then follows one right-hand phase from the stud top to its base, with at most 30° between poses. For a single-start thread the axial lead equals the pitch. The permitted mesh-overlap volume at each sampled pose is 0.01 mm³. [PIC Design lead definition](https://www.pic-design.com/assets/files/PIC-Design_Cat46.pdf#page=35) · [Manifold intersection API](https://manifoldcad.org/docs/html/classmanifold_1_1_manifold.html)
+
+| Check | Observed result |
+|---|---|
+| Old versus new verdicts | The obstructed-mouth nut retained nominal sampled radial profiles and passed the old four-pose test with about 0.969 mm³ overlap. The new check rejected every starting phase. The nominal pair measured 0.400 mm clearance and zero overlap at all 241 tested positions over 20 mm. [Local transcript](runs/thread-mutants.txt) |
+| Targeted adversarial cases | 5/5 passed. Covered export position and angle, a 0.8 mm-pitch nut on the 1 mm stud, a mirrored nut, mouth interference, and doubled versus correctly split clearance. |
+| Original regression suite | 29/29 passed. [Local transcript](runs/thread-regression.txt) |
+| Adversarial suite | 71/71 passed. [Local transcript](runs/thread-audit.txt) |
+| Reference and control deliveries | 15/15 passed with a freshly exported reference pair. [Local grades](runs/thread-grades.txt) |
+
+The mesh check samples a straight coaxial path. It can miss interference between samples and may miss a valid starting phase between search angles. It does not estimate turning force, printed fit, or compliance with a hardware thread tolerance class.
