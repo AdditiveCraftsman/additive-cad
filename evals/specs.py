@@ -1,5 +1,8 @@
 """Hidden specs for the additive-cad ladder. Written BEFORE any generation. Do not show to generating agents."""
-import numpy as np, trimesh
+from itertools import product
+
+import numpy as np
+import trimesh
 
 def lip_fit(path):
     """T1b: the lid's lip must fit the 76x46 box opening with ~0.3 mm/side clearance -> lip footprint ~75.4 x 45.4."""
@@ -11,13 +14,43 @@ def lip_fit(path):
     ok = abs(ext[0] - 75.4) <= 0.5 and abs(ext[1] - 45.4) <= 0.5
     return ok, f"lip footprint {ext[0]:.2f} x {ext[1]:.2f} (want 75.4 x 45.4 +/-0.5)"
 
-def min_wall_2(path):
-    """T1a: walls ~2 mm: section at mid height must show outer 80x50 and inner cavity 76x46."""
-    m = trimesh.load(path); zc = m.bounds[0][2] + 15
-    s = trimesh.intersections.mesh_plane(m, [0, 0, 1], [0, 0, zc]).reshape(-1, 3)
-    xs = np.unique(np.round(s[:, 0], 2)); ys = np.unique(np.round(s[:, 1], 2))
-    # inner cavity edges are the 2nd/3rd distinct x/y values
-    return True, f"x-edges {xs[:3].tolist()}...{xs[-3:].tolist()}"
+def enclosure_thickness(path):
+    """Measure the two walls on each horizontal axis and the open-top floor."""
+    mesh = trimesh.load_mesh(path)
+    origin = mesh.bounds[0]
+    tolerance = 0.25
+    checks = (
+        (0, [(-1, y, z) for y, z in product((10, 40), (6, 14, 24))] +
+             [(-1, 25, z) for z in (6, 24)], ("X-min wall", "X-max wall")),
+        (1, [(x, -1, z) for x, z in product((12, 40, 68), (6, 15, 24))],
+             ("Y-min wall", "Y-max wall")),
+        (2, [(x, y, -1) for x, y in product((12, 40, 68), (10, 25, 40))], ("floor",)),
+    )
+    problems = []
+    summary = []
+    for axis, points, names in checks:
+        # Avoid the end-wall bore and sample multiple heights and positions.
+        rays = np.asarray(points, dtype=float) + origin
+        directions = np.broadcast_to(np.eye(3)[axis], rays.shape).copy()
+        locations, ray_ids, _ = mesh.ray.intersects_location(rays, directions)
+        measured = []
+        for index, point in enumerate(points):
+            hits = np.sort(locations[ray_ids == index, axis])
+            if len(hits) != 2 * len(names):
+                problems.append(f"{'XYZ'[axis]} probe {point}: expected {2 * len(names)} "
+                                f"surface hits, found {len(hits)}")
+                continue
+            spans = hits[1::2] - hits[::2]
+            measured.extend(spans)
+            for label, thickness in zip(names, spans):
+                if abs(thickness - 2.0) > tolerance:
+                    problems.append(f"{label} at {point}: {thickness:.3f} mm (want 2.00 ± {tolerance:.2f})")
+        if measured:
+            summary.append(f"{'/'.join(names)} {min(measured):.3f}–{max(measured):.3f} mm")
+    if problems:
+        return False, " | ".join(problems[:5]) + (f" | {len(problems) - 5} more" if len(problems) > 5 else "")
+    return True, " | ".join(summary)
+
 
 CASES = [
  dict(id="t0a_plate", tier=0,
@@ -31,8 +64,8 @@ CASES = [
  dict(id="t1a_box", tier=1,
   prompt="Open-top box for electronics: 80 x 50 x 30 mm outside (80 long, 50 wide, 30 tall), 2 mm walls and floor. Put a 6 mm round hole through one of the two 50 mm-wide end walls, centered across the width and 15 mm up from the bottom.",
   spec={"bbox": (80, 50, 30), "volume": (21400, 22600),
-        "holes": [{"d": 6, "axis": "X", "through": True, "depth": 2, "origin": "bbox_min", "at": [(25, 15)]}]},
-  ),
+        "holes": [{"d": 6, "axis": "X", "through": True, "count": 1, "origin": "bbox_min", "at": [(25, 15)]}],
+        "strict_holes": True}, extra=[enclosure_thickness]),
  dict(id="t1b_lid", tier=1,
   prompt="A lid for an open-top box whose inside opening is 76 x 46 mm. The lid is a flat 80 x 50 x 2 mm plate with a 2 mm tall lip underneath that drops into the opening with 0.3 mm clearance on every side. Orient it with the plate at the top of the model and the lip pointing down.",
   spec={"bbox": (80, 50, 4)}, extra=[lip_fit]),

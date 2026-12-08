@@ -237,3 +237,18 @@ The shared mating check aligns the vertical mesh axes from their XY bounds and s
 | Reference and control deliveries | 15/15 passed with a freshly exported reference pair. [Local grades](runs/thread-grades.txt) |
 
 The mesh check samples a straight coaxial path. It can miss interference between samples and may miss a valid starting phase between search angles. It does not estimate turning force, printed fit, or compliance with a hardware thread tolerance class.
+
+## Follow-up verification — enclosure walls and floor
+
+The T1a enclosure grader now measures all four walls and the floor using 26 ray probes relative to the STL bounds. It requires the sampled thicknesses to be 2.00 ± 0.25 mm. Vertical rays must find only the two floor surfaces at their sample positions, as expected for an open-top box. The grader accepts one 6 mm through-bore in either end wall and rejects unlisted circular through-bores. Direct wall measurements carry the thickness requirement, so the bore check no longer duplicates it with a slice-based depth estimate.
+
+The old grader accepted an offset cavity that retained the expected envelope and 22,055.451 mm³ of material. Its opposite Y walls were 3 mm and 1 mm. The new grader rejects the pair as a spec failure. A locally thinned 1.2 mm floor also fails while staying inside the original volume band. [Baseline reproduction](runs/enclosure-baseline.txt) · [Invalid delivery grade](runs/enclosure-invalid-grade.txt)
+
+| Check | Observed result |
+|---|---|
+| Enclosure controls | 3/3 passed. Correct boxes passed with a bore on either end and a translated origin. Shifted walls, a locally thin floor and bores in both ends were rejected. |
+| Original regression suite | 29/29 passed. [Local transcript](runs/enclosure-regression.txt) |
+| Adversarial suite | 74/74 passed. [Local transcript](runs/enclosure-audit.txt) |
+| Reference and control deliveries | 15/15 passed with the stricter enclosure grader. [Local grades](runs/enclosure-grades.txt) |
+
+These probes measure only their sampled sections. A small defect between rays can still escape detection.

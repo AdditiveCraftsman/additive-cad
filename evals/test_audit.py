@@ -607,6 +607,46 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "compensated pin diameter"):
             loaded.pin(0.08)
 
+    def enclosure_fixture(self, shift_y=0, floor_pocket=False, bore_sides=(1,)):
+        body = Box(80, 50, 30) - Pos(0, shift_y, 2) * Box(76, 46, 30)
+        for side in bore_sides:
+            body -= Pos(side * 39, 0, 0) * Rot(Y=90) * Cylinder(3, 8)
+        if floor_pocket:
+            # Remove 80 mm³ locally, within the original broad volume band.
+            body -= Pos(0, 0, -13) * Box(10, 10, 1.6)
+        return body
+
+    def test_enclosure_grader_accepts_either_end_wall_and_world_translation(self):
+        from specs import enclosure_thickness
+
+        requirements = next(case["spec"] for case in CASES if case["id"] == "t1a_box")
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                self.solid(Pos(17, -31, 6) * self.enclosure_fixture(bore_sides=(side,)))
+                self.verdict(True, gates.assert_spec, requirements)
+                valid, detail = enclosure_thickness(self.path)
+                self.assertTrue(valid, detail)
+
+    def test_enclosure_grader_rejects_shifted_cavity_and_local_thin_floor(self):
+        from specs import enclosure_thickness
+
+        case = next(candidate for candidate in CASES if candidate["id"] == "t1a_box")
+        self.assertIn(enclosure_thickness, case["extra"])
+        for options, expected in [({"shift_y": 1}, "Y-min wall"),
+                                  ({"floor_pocket": True}, "floor")]:
+            with self.subTest(options=options):
+                self.solid(self.enclosure_fixture(**options))
+                self.verdict(True, gates.assert_spec, case["spec"])
+                valid, detail = enclosure_thickness(self.path)
+                self.assertFalse(valid, detail)
+                self.assertIn(expected, detail)
+
+    def test_enclosure_grader_rejects_bores_in_both_end_walls(self):
+        case = next(candidate for candidate in CASES if candidate["id"] == "t1a_box")
+        self.solid(self.enclosure_fixture(bore_sides=(-1, 1)))
+        detail = self.verdict(False, gates.assert_spec, case["spec"])
+        self.assertIn("found 2 expected 1", detail)
+
     def grade(self, *cases):
         return subprocess.run([sys.executable, "-X", "utf8", "-I", str(ROOT / "evals" / "grade.py"),
                                str(self.tmp), *cases], capture_output=True, text=True, encoding="utf-8")
