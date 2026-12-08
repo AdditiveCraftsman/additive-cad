@@ -182,3 +182,17 @@ The grader includes a row for every selected case and returns exit 1 if any sele
 | Reference and lower-tier cases | 15/15 passed in a combined run with no case filter. [Local transcript](runs/delivery-grades.txt) |
 
 The surface check samples up to 2,048 vertices and 2,048 triangle centroids per mesh. Discrepancies between samples or under the tolerances can escape detection. The grader does not establish native CAD edit history or verify an agent's report claims.
+
+## Follow-up verification — calibration input validation
+
+The calibrator rejects nonfinite, nonnumeric and nonpositive diameters and rejects nonfinite or negative fit clearances. A zero fit clearance remains valid. Invalid filled CSV values identify their line. Validation and strict JSON serialization finish before opening the output, so invalid input leaves an existing profile intact. Profile loading rejects nonfinite constants and float overflow. Applying an offset requires a finite, positive resulting diameter.
+
+Offsets now require three distinct nominal diameters of at least 3 mm. Repeated measurements at one diameter contribute their median offset for that size. This avoids treating repeated readings or undersized features as independent evidence for a general compensation.
+
+| Check | Observed result |
+|---|---|
+| Calibration controls | 5/5 passed. Covers nonfinite values in CSV and saved JSON, numeric domains, repeated and undersized sizes, and preservation of an existing profile. |
+| Original regression suite | 29/29 passed. The generated-coupon round trip still returned hole offset −0.25 mm, pin offset +0.08 mm and slip clearance 0.40 mm. [Local transcript](runs/calibration-regression.txt) |
+| Adversarial suite | 59/60 passed, one prior failure, exit 1. The remaining failure concerns snap-hook geometry. [Local transcript](runs/calibration-audit.txt) |
+
+Calibration evidence is synthetic. Printed fit, compensation transfer across orientations, and physical repeatability still require measured coupons.

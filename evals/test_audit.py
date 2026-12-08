@@ -396,13 +396,66 @@ class AuditTests(unittest.TestCase):
 
     def test_calibration_rejects_nonfinite_measurements(self):
         measurements = self.tmp / "measurements.csv"
-        measurements.write_text("hole,3,measured_mm,nan\nhole,4,measured_mm,nan\n"
-                                "hole,5,measured_mm,nan\n", encoding="utf-8")
-        try:
-            profile = fit_calibrate.calibrate(measurements)
-        except ValueError:
-            return
-        self.assertIsNone(profile["hole"], profile)
+        measurements.write_text("kind,nominal_or_clearance_mm,type,value\n"
+                                "hole,3,measured_mm,2.75\n"
+                                "hole,4,measured_mm,nan\n"
+                                "hole,5,measured_mm,4.75\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "CSV line 3: measured diameter must be finite"):
+            fit_calibrate.calibrate(measurements)
+
+    def test_calibration_checks_numeric_domains_and_accepts_zero_clearance(self):
+        measurements = self.tmp / "measurements.csv"
+        for row, field in [("hole,0,measured_mm,1", "nominal diameter"),
+                           ("pin,inf,measured_mm,4", "nominal diameter"),
+                           ("hole,3,measured_mm,-1", "measured diameter"),
+                           ("pin,3,measured_mm,0", "measured diameter"),
+                           ("peg_in_hole,1e999,fit,slip", "clearance"),
+                           ("peg_in_hole,-0.1,fit,slip", "clearance")]:
+            with self.subTest(row=row):
+                measurements.write_text(row + "\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"CSV line 1: {field}"):
+                    fit_calibrate.calibrate(measurements)
+        measurements.write_text("peg_in_hole,0,fit,slip\nhole,5,measured_mm,\n", encoding="utf-8-sig")
+        self.assertEqual(fit_calibrate.calibrate(measurements)["slip"], 0)
+
+    def test_calibration_counts_distinct_eligible_sizes(self):
+        measurements = self.tmp / "measurements.csv"
+        partial = ("hole,2,measured_mm,1.9\nhole,3,measured_mm,2.8\n"
+                   "hole,3,measured_mm,2.6\nhole,4,measured_mm,3.6\n")
+        measurements.write_text(partial, encoding="utf-8")
+        profile = fit_calibrate.calibrate(measurements)
+        self.assertIsNone(profile["hole"])
+        self.assertIn("distinct nominal sizes", profile["warnings"][0])
+        measurements.write_text(partial + "hole,5,measured_mm,4.99\n", encoding="utf-8")
+        hole = fit_calibrate.calibrate(measurements)["hole"]
+        self.assertEqual(hole["n"], 3)
+        self.assertEqual(hole["offset"], -0.3)
+        self.assertEqual(hole["by_size"], {"2": -0.1, "3": -0.3, "4": -0.4, "5": -0.01})
+
+    def test_calibration_invalid_csv_preserves_existing_output(self):
+        measurements = self.tmp / "measurements.csv"
+        output = self.tmp / "profile.json"
+        output.write_bytes(b'{"name":"existing"}')
+        measurements.write_text("pin,3,measured_mm,inf\n", encoding="utf-8")
+        result = subprocess.run([sys.executable, "-I",
+                                 str(ROOT / "additive-cad" / "scripts" / "fit_calibrate.py"),
+                                 str(measurements), str(output)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CSV line 1", result.stderr)
+        self.assertEqual(output.read_bytes(), b'{"name":"existing"}')
+
+    def test_calibration_rejects_nonfinite_profiles_and_invalid_compensation(self):
+        profile = self.tmp / "profile.json"
+        for number in ("NaN", "Infinity", "-Infinity", "1e999"):
+            with self.subTest(number=number):
+                profile.write_text('{"hole":{"offset":' + number + '}}', encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "profile contains a nonfinite number"):
+                    fit_calibrate.load_profile(profile)
+        profile.write_text('{"pin":{"offset":0.08}}', encoding="utf-8")
+        loaded = fit_calibrate.load_profile(profile)
+        self.assertEqual(loaded.pin(4), 3.92)
+        with self.assertRaisesRegex(ValueError, "compensated pin diameter"):
+            loaded.pin(0.08)
 
     def grade(self, *cases):
         return subprocess.run([sys.executable, "-X", "utf8", "-I", str(ROOT / "evals" / "grade.py"),
