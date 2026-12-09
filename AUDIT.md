@@ -346,3 +346,19 @@ The span measurement uses the two cavity midlines at Z = 10 mm above the bottom.
 | Original regression suite | 29/29 passed. [Local transcript](runs/board-case-regression-final.txt) |
 | Adversarial suite | 93/93 passed. [Local transcript](runs/board-case-audit-final.txt) |
 | Reference and control deliveries | 15/15 passed. [Local grades](runs/board-case-grades-final.txt) |
+
+## Follow-up verification — funnel passage and wall across the solid
+
+**T6a, high severity, runtime-confirmed.** The unchanged grader accepted two malformed STEP/STL pairs. An exterior recess at Z = 15 mm removed 0.766 mm³. A baffle at Z = 18 mm added 16.736 mm³ and projected into the passage while leaving the centre and end checks clear. Both defects lay between the old sections at Z = 1 and 29 mm. The nominal control passed. [Baseline transcript](runs/funnel-baseline.txt) · [Fixture generator](runs/funnel-baseline.py)
+
+The grader now estimates the straight taper from radial rays near the lips and checks height and fitted opening diameters. It subtracts the delivered mesh from the minimum conical wall and subtracts the maximum permitted wall from the delivery. This checks the whole mesh for material missing from the wall and intruding into the passage, including regions the old point checks did not cover. The outer limits use normal distance from the fitted inner taper. [Evaluation guide](evals/README.md#funnel-evaluation) · [Manifold conical solids and Boolean operations](https://manifoldcad.org/docs/html/classmanifold_1_1_manifold.html)
+
+The fitted inner and outer surfaces have their own tolerance bands. A local departure that stays inside both bands can pass. The comparison ignores Boolean differences of 0.00001 mm³ or less and applies to the exported mesh. Physical wall thickness and flow are unmeasured.
+
+| Check | Observed result |
+|---|---|
+| End-to-end replay | Nominal pair passed. The recess and baffle pairs remained valid deliveries and failed the spec. [Local transcript](runs/funnel-recheck.txt) |
+| Targeted funnel cases | 3/3 passed. Covers translated models, wall-thickness limits, local defects, a blocked passage, and incorrect dimensions. [Local transcript](runs/funnel-targeted.txt) |
+| Original regression suite | 29/29 passed. [Local transcript](runs/funnel-regression.txt) |
+| Adversarial suite | 96/96 passed. [Local transcript](runs/funnel-audit.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/funnel-grades.txt) |

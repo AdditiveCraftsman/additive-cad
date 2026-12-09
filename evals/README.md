@@ -30,6 +30,16 @@ vertices and 2,048 triangle centroids per mesh. This comparison can miss discrep
 
 The command exits 0 if every selected case passes, 1 if any case fails, and 2 for invalid CLI arguments.
 
+### Funnel evaluation
+
+T6a fits a straight bore taper from radial measurements taken 1 mm inboard of each lip.
+The height tolerance is ±0.30 mm. The fitted opening diameters are 10 and 40 mm
+with ±0.50 mm tolerance. The grader compares the complete mesh to two conical shells. The inner
+surface may deviate from the line by 0.10 mm radially, and the outside must lie within a band
+corresponding to a 2.00 ± 0.25 mm normal offset from that line. The comparisons allow 0.02 mm radially
+for mesh faceting and fitting. Material blocking the passage or missing from the wall can fail at any
+height or angle when it crosses these bounds.
+
 ### Circuit-board case
 
 T3b compares the exported mesh against minimum and maximum solid envelopes for the 2 mm walls,

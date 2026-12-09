@@ -200,10 +200,72 @@ def elbow_probes(paths):
     return probes(paths["elbow"], inside=[P(9, 0, 5), P(2.43, 0, 42.57), P(0, 9, 5), P(40, 0, 45 + 9)],
                   outside=[P(0, 0, 5), P(8.79, 0, 36.21), P(40, 0, 45), P(30, 0, 15)])
 
-def funnel_probes(paths):
-    m = trimesh.load(paths["funnel"]); z0 = m.bounds[0][2]
-    return probes(paths["funnel"], inside=[(0, 5.9 + 0.5, z0 + 0.5), (0, 20.5, z0 + 29.5)],
-                  outside=[(0, 0, z0 + 0.5), (0, 0, z0 + 15), (0, 0, z0 + 29.5), (0, 10, z0 + 29.5)])
+def funnel_profile(paths):
+    """Check the whole T6a passage and its outer wall against a straight taper."""
+    from manifold3d import Error, Manifold
+    from gates import _manifold
+
+    mesh = trimesh.load_mesh(paths["funnel"])
+    if not mesh.is_volume:
+        return False, "funnel comparison needs a closed positive-volume mesh"
+    center = mesh.bounds.mean(axis=0)
+    center[2] = mesh.bounds[0, 2]
+    mesh.apply_translation(-center)
+    height = mesh.extents[2]
+    if abs(height - 30) > 0.30:
+        return False, f"funnel height {height:.3f} mm (want 30.00 ± 0.30)"
+    delivered = _manifold(mesh)
+    if delivered.status() != Error.NoError or delivered.is_empty():
+        return False, f"cannot compare funnel solid: {delivered.status()}"
+
+    # Fit the straight bore from two rings near the lips. The Boolean
+    # comparison below checks the rest of the passage, including both lips.
+    angles = np.arange(16) * (2 * np.pi / 16)
+    directions = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(len(angles))))
+    radii = []
+    for z in (1.0, height - 1.0):
+        origins = np.tile([0, 0, z], (len(angles), 1))
+        points, _, _ = mesh.ray.intersects_location(origins, directions, multiple_hits=False)
+        if len(points) != len(angles):
+            return False, f"cannot measure the funnel bore at Z={z:g} mm"
+        radii.append(float(np.median(np.linalg.norm(points[:, :2], axis=1))))
+
+    slope = (radii[1] - radii[0]) / (height - 2)
+    ends = np.array([radii[0] - slope, radii[1] + slope])
+    mesh_margin = 0.02  # mm, radial allowance for STL chords and the fitted radii
+    if np.any(np.abs(ends - [5, 20]) > 0.25 + mesh_margin):
+        return False, f"funnel opening diameters {(2 * ends).round(3).tolist()} mm (want 10 and 40 ± 0.50)"
+
+    sides = 144
+    polygon_margin = np.cos(np.pi / sides)
+    taper_band = 0.10 + mesh_margin
+
+    def cone(radii, circumscribed=False):
+        bottom, top = radii / polygon_margin if circumscribed else radii
+        return Manifold.cylinder(height, bottom, top, circular_segments=sides)
+
+    # Parallel tapered walls have greater horizontal separation than normal
+    # thickness. Use the measured slope to convert the wall tolerance.
+    radial_per_normal = np.hypot(1, slope)
+    minimum_outer = ends + 1.75 * radial_per_normal - mesh_margin
+    maximum_outer = ends + 2.25 * radial_per_normal + mesh_margin
+    required = cone(minimum_outer) - cone(ends + taper_band, circumscribed=True)
+    permitted = cone(maximum_outer, circumscribed=True) - cone(ends - taper_band)
+    differences = (
+        ("missing cone wall material", required - delivered),
+        ("extra material inside the passage or outside the cone wall", delivered - permitted),
+    )
+    problems = []
+    for label, region in differences:
+        if region.status() != Error.NoError:
+            return False, "funnel solid comparison failed"
+        if region.volume() > 1e-5:
+            bounds = [round(value, 3) for value in region.bounding_box()]
+            problems.append(f"{label}: {region.volume():.4g} mm³, local bounds {bounds}")
+    if problems:
+        return False, " | ".join(problems)
+    return True, "whole-solid taper, open passage and wall envelopes"
+
 
 def edit_probes(paths):
     m = trimesh.load(paths["edit"])
@@ -219,9 +281,7 @@ CASES2 = [
   specs={"hinge": {"watertight": True, "bodies": 2, "min_gap": (0.25, 0.8)}}, extra=[hinge_gap, hinge_motion]),
  dict(id="t6a_funnel", tier=6, files=["funnel"],
   prompt="A plain cone-shaped funnel, open at both ends, 30 mm tall, standing on its small end. Inside diameter 40 mm at the top opening and 10 mm at the bottom spout, straight taper between them, 2 mm wall. No separate neck.",
-  specs={"funnel": {"bbox": (44.5, 44.5, 30), "tol": 1.3,
-         "sections": [{"axis": "Z", "at": 1.0, "inner": (11.0, 11.0), "tol": 0.9}, {"axis": "Z", "at": 29.0, "inner": (39.0, 39.0), "tol": 0.9}]}},
-  extra=[funnel_probes]),
+  specs={"funnel": {}}, extra=[funnel_profile]),
  dict(id="t6b_elbow", tier=6, files=["elbow"],
   prompt="A 90 degree pipe elbow, 20 mm outside diameter and 16 mm inside diameter. Centerline path in the XZ plane: start at the origin going straight up +Z for 15 mm, then bend toward +X with a 30 mm centerline bend radius, then go straight along +X for 15 mm. Hollow all the way through. Print as one part.",
   specs={"elbow": {"bbox": (55, 20, 55), "tol": 0.8, "volume": (8200, 9200),

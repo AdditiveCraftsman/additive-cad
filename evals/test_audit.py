@@ -901,6 +901,56 @@ class AuditTests(unittest.TestCase):
                 self.assertFalse(passed, detail)
                 self.assertIn(reason, detail)
 
+    def funnel_fixture(self, wall=2, bottom=5, top=20, height=30):
+        from build123d import Align, Cone
+        from math import hypot
+
+        align = (Align.CENTER, Align.CENTER, Align.MIN)
+        radial = wall * hypot(1, (top - bottom) / height)
+        return Cone(bottom + radial, top + radial, height, align=align) - Cone(
+            bottom, top, height, align=align)
+
+    def test_funnel_profile_accepts_translated_and_wall_tolerance_limits(self):
+        from specs2 import funnel_profile
+
+        for wall in (1.75, 2.0, 2.25):
+            with self.subTest(wall=wall):
+                self.solid(Pos(17, -9, 4) * self.funnel_fixture(wall=wall))
+                passed, detail = funnel_profile({"funnel": self.path})
+                self.assertTrue(passed, detail)
+
+    def test_funnel_profile_rejects_local_wall_recess_and_internal_baffle(self):
+        from specs2 import CASES2, funnel_profile
+
+        case = next(entry for entry in CASES2 if entry["id"] == "t6a_funnel")
+        self.assertIn(funnel_profile, case["extra"])
+        nominal = self.funnel_fixture()
+        for part, reason in (
+            (nominal - Pos(15.05, 0, 15) * Box(1.6, 2, 0.8), "missing cone wall material"),
+            (nominal + Pos(11, 0, 18) * Box(8, 3, 0.8), "extra material inside the passage"),
+            (nominal + Pos(0, 0, 24) * Cylinder(18, 0.4), "extra material inside the passage"),
+        ):
+            with self.subTest(reason=reason):
+                self.solid(part)
+                passed, detail = funnel_profile({"funnel": self.path})
+                self.assertFalse(passed, detail)
+                self.assertIn(reason, detail)
+
+    def test_funnel_profile_rejects_wrong_opening_height_and_wall_thickness(self):
+        from specs2 import funnel_profile
+
+        for changes, reason in (
+            ({"bottom": 4.4}, "opening diameters"),
+            ({"height": 29.2}, "funnel height"),
+            ({"wall": 1.4}, "missing cone wall material"),
+            ({"wall": 2.6}, "outside the cone wall"),
+        ):
+            with self.subTest(changes=changes):
+                self.solid(self.funnel_fixture(**changes))
+                passed, detail = funnel_profile({"funnel": self.path})
+                self.assertFalse(passed, detail)
+                self.assertIn(reason, detail)
+
     def test_step_edit_fixture_contains_original_holes_and_existing_relief(self):
         from build123d import import_step
         from edit_fixture import MOUNT_POINTS, SOURCE_STEP, requested_edit
