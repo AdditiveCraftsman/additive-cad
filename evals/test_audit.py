@@ -738,6 +738,48 @@ class AuditTests(unittest.TestCase):
         self.assertIn("outside the plate/lip envelope", detail)
         self.assertNotIn("lip section at Z=", detail)
 
+    def pi_standoff_fixture(self, heights=(5,) * 4, diameters=(6,) * 4):
+        plate = Pos(0, 0, 1.5) * Box(70, 60, 3)
+        points = [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]
+        for (x, y), height, diameter in zip(points, heights, diameters):
+            plate += Pos(x, y, 2.5 + (height + 0.5) / 2) * Cylinder(diameter / 2, height + 0.5)
+            plate -= Pos(x, y, 4) * Cylinder(1.35, 12)
+        return plate
+
+    def test_pi_standoff_grader_accepts_nominal_and_in_tolerance_posts(self):
+        from specs import pi_standoffs
+
+        for part in (self.pi_standoff_fixture(), self.pi_standoff_fixture(
+                heights=(5, 4.8, 5.2, 5), diameters=(6, 5.8, 6.2, 6))):
+            self.solid(Pos(11, -7, 4) * part)
+            passed, detail = pi_standoffs(self.path)
+            self.assertTrue(passed, detail)
+
+    def test_pi_standoff_grader_rejects_individual_short_and_wrong_diameter_posts(self):
+        from specs import pi_standoffs
+
+        case = next(candidate for candidate in CASES if candidate["id"] == "t3a_pi")
+        self.assertIn(pi_standoffs, case["extra"])
+        for options, point, finding in [
+            ({"heights": (5, 3, 5, 5)}, "(-29, 24.5)", "missing required material"),
+            ({"diameters": (6, 6, 4.5, 6)}, "(29, -24.5)", "missing required material"),
+            ({"diameters": (6, 6, 6, 6.6)}, "(-29, -24.5)", "outside the permitted envelope"),
+        ]:
+            with self.subTest(options=options):
+                self.solid(self.pi_standoff_fixture(**options))
+                self.verdict(True, gates.assert_spec, case["spec"])
+                passed, detail = pi_standoffs(self.path)
+                self.assertFalse(passed, detail)
+                self.assertIn(f"standoff {point}: {finding}", detail)
+
+    def test_pi_standoff_grader_rejects_material_between_posts(self):
+        from specs import pi_standoffs
+
+        self.solid(self.pi_standoff_fixture() + Pos(0, 0, 3) * Box(2, 2, 2))
+        passed, detail = pi_standoffs(self.path)
+        self.assertFalse(passed, detail)
+        self.assertIn("material outside the four standoffs", detail)
+
     def grade(self, *cases):
         return subprocess.run([sys.executable, "-X", "utf8", "-I", str(ROOT / "evals" / "grade.py"),
                                str(self.tmp), *cases], capture_output=True, text=True, encoding="utf-8")

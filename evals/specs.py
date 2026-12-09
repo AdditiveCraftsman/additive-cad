@@ -151,6 +151,81 @@ def enclosure_solid(path):
     return False, f"whole-solid enclosure ({end} bore): " + " | ".join(violations)
 
 
+PI_MOUNT_POINTS = [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]
+
+
+def pi_standoffs(path):
+    """Check each T3a standoff against independent height and diameter limits."""
+    from manifold3d import Error, Manifold, OpType
+    from gates import _manifold
+
+    mesh = trimesh.load_mesh(path)
+    if not mesh.is_volume:
+        return False, "standoff comparison needs a closed positive-volume mesh"
+    origin = mesh.bounds[0]
+    width, depth, height = (float(value) for value in mesh.extents)
+    delivered = _manifold(mesh).translate(tuple(-origin))
+    if delivered.status() != Error.NoError or delivered.is_empty():
+        return False, f"cannot compare standoff solids: {delivered.status()}"
+
+    centers = [(width / 2 + x, depth / 2 + y) for x, y in PI_MOUNT_POINTS]
+    # Start underneath the plate, using a point just inboard of each post.
+    base_points = [(x - np.copysign(4.5, dx), y, -1)
+                   for (x, y), (dx, _) in zip(centers, PI_MOUNT_POINTS)]
+    locations, indices, _ = mesh.ray.intersects_location(
+        np.asarray(base_points) + origin, np.tile([0, 0, 1], (len(centers), 1)))
+    plate_top = []
+    for index, point in enumerate(PI_MOUNT_POINTS):
+        hits = np.sort(locations[indices == index, 2] - origin[2])
+        if len(hits) != 2 or abs(hits[0]) > 0.25 or abs(hits[1] - hits[0] - 3.0) > 0.25:
+            return False, f"plate near standoff {point}: expected a 3.00 ± 0.25 mm plate, found {hits.round(3).tolist()}"
+        plate_top.append(float(hits[1]))
+
+    segments = trimesh.intersections.mesh_plane(mesh, [0, 0, 1], origin + [0, 0, 4.0])
+    section = segments.reshape(-1, 3)[:, :2] - origin[:2]
+    problems, allowed_posts = [], []
+    sides = 96
+    polygon_margin = np.cos(np.pi / sides)
+    volume_noise = 1e-5
+    for point, (x, y), base in zip(PI_MOUNT_POINTS, centers, plate_top):
+        nearby = section[np.all(np.abs(section - [x, y]) <= 4.1, axis=1)]
+        if not len(nearby):
+            problems.append(f"standoff {point}: missing section above the plate")
+            continue
+        center = (nearby.min(axis=0) + nearby.max(axis=0)) / 2
+        if np.linalg.norm(center - [x, y]) > 0.30:
+            problems.append(f"standoff {point}: centre outside 0.30 mm of mounting pattern")
+            continue
+
+        # Keep the position and diameter tolerances separate. The minimum
+        # annulus excludes the bore's allowed diameter and positional range.
+        bore_radius = (1.35 + 0.15 / 2 + 0.30) / polygon_margin
+        bore = Manifold.cylinder(7, bore_radius, circular_segments=sides).translate((x, y, base - 1))
+        required = Manifold.cylinder(4.75, 2.875, circular_segments=sides).translate((*center, base)) - bore
+        allowed = Manifold.cylinder(5.25, 3.125 / polygon_margin, circular_segments=sides).translate(
+            (*center, base))
+        allowed_posts.append(allowed)
+        window = Manifold.cube((10, 10, height + 1)).translate((x - 5, y - 5, base))
+        missing = required - delivered
+        extra = (delivered ^ window) - allowed
+        if any(region.status() != Error.NoError for region in (missing, extra)):
+            return False, f"solid comparison failed for standoff {point}"
+        for label, region in (("missing required material", missing), ("outside the permitted envelope", extra)):
+            if region.volume() > volume_noise:
+                problems.append(f"standoff {point}: {label} ({region.volume():.4g} mm³)")
+
+    if problems:
+        return False, " | ".join(problems)
+    allowed_plate = Manifold.cube((width, depth, max(plate_top)))
+    outlying = Manifold.batch_boolean([delivered, allowed_plate, *allowed_posts], OpType.Subtract)
+    if outlying.status() != Error.NoError:
+        return False, "cannot compare material outside the four standoffs"
+    if outlying.volume() > volume_noise:
+        bounds = [round(value, 3) for value in outlying.bounding_box()]
+        return False, f"material outside the four standoffs: {outlying.volume():.4g} mm³, local bounds {bounds}"
+    return True, "four standoffs meet their 5.00 ± 0.25 mm height and 6.00 ± 0.25 mm diameter envelopes"
+
+
 CASES = [
  dict(id="t0a_plate", tier=0,
   prompt="Make me a 60 x 40 x 8 mm mounting plate with a 4.5 mm hole in each corner, centered 6 mm in from each edge. Hole axes run through the 8 mm thickness.",
@@ -184,7 +259,7 @@ CASES = [
  dict(id="t3a_pi", tier=3,
   prompt="Raspberry Pi 3B mounting plate: 70 x 60 x 3 mm plate with four 6 mm diameter standoff posts, 5 mm tall, rising from the top face on the Pi mounting pattern (58 x 49 mm, centered on the plate). Each post and the plate underneath get a 2.7 mm hole straight through.",
   spec={"bbox": (70, 60, 8), "holes": [{"d": 2.7, "axis": "Z", "count": 4, "origin": "bbox_center",
-        "at": [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]}], "strict_holes": True}),
+        "at": PI_MOUNT_POINTS}], "strict_holes": True}, extra=[pi_standoffs]),
  dict(id="t3b_case", tier=3,
   prompt="Open-top case bottom for a 40.5 x 27 mm circuit board. Cavity is the board plus 1 mm clearance on every side, walls are 2 mm, floor is 3 mm, overall height 18 mm. Four round posts, 5 mm diameter and 4 mm tall, stand on the floor with their centers 2.5 mm in from the inside walls (so one in each inside corner), each with a 1.8 mm pilot hole 3 mm deep from the top of the post.",
   spec={"bbox": (46.5, 33, 18), "holes": [{"d": 1.8, "axis": "Z", "count": 4, "through": False, "open": "+", "depth": 3, "origin": "bbox_center",

@@ -284,3 +284,18 @@ The previous single-section check accepted a 1 mm plate over a 3 mm lip and a li
 | Reference and control deliveries | 15/15 passed. [Local grades](runs/lid-grades.txt) |
 
 The envelope checks every part of the exported rectangular lid for excess material. Verification of the lip reaching its required footprint remains section-based. Physical fit against a printed enclosure has not been measured.
+
+## Follow-up verification — individual standoff geometry
+
+The T3a Pi plate grader checks each post for its location, 5.00 ± 0.25 mm height above the nearby plate surface, and 6.00 ± 0.25 mm outside diameter. It samples the 3.00 ± 0.25 mm plate near each post and derives each post centre from an above-plate section. The exported STL is compared against required annular solids and permitted cylinders. The through-hole checks still apply. Extra material between the posts also fails.
+
+The previous grader accepted a plate with three short posts and another with a 4.5 mm diameter post. Both passed the bounding-box and hole checks. The revised grader rejects each and identifies the affected mounting coordinates. [Baseline reproduction](runs/standoff-baseline.txt)
+
+| Check | Observed result |
+|---|---|
+| Targeted standoff cases | 3/3 passed. Nominal and in-tolerance translated fixtures pass. Short, narrow or oversized posts and extra material between the posts fail. [Targeted transcript](runs/standoff-targeted.txt) |
+| Original regression suite | 29/29 passed. [Local transcript](runs/standoff-regression.txt) |
+| Adversarial suite | 84/84 passed. [Local transcript](runs/standoff-audit.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/standoff-grades.txt) |
+
+This check grades the four cylindrical posts of T3a. Plate thickness remains sampled, and physical board alignment remains unverified.
