@@ -63,6 +63,112 @@ def hinge_gap(paths):
     size_ok = 80 <= ext[0] <= 92 and abs(ext[1] - 30) <= 0.3 and 3.5 <= ext[2] <= 9.5
     return clearance_ok and size_ok, f"hinge: {detail}; extents {ext.round(1).tolist()} (want x 80-92, y 30, z 3.5-9.5)"
 
+def _circular_sections(mesh, y, radius, tolerance):
+    from gates import _chain
+
+    segment = trimesh.intersections.mesh_plane(mesh, [0, 1, 0], [0, y, 0])
+    centers = []
+    for loop in _chain(segment[:, :, [0, 2]]):
+        if len(loop) < 12:
+            continue
+        origin = loop.mean(axis=0)
+        points = loop - origin
+        squared = np.einsum("ij,ij->i", points, points)
+        center = np.linalg.lstsq(np.column_stack((2 * points, np.ones(len(loop)))), squared, rcond=None)[0][:2]
+        radii = np.linalg.norm(points - center, axis=1)
+        if abs(radii.mean() - radius) <= tolerance and np.ptp(radii) <= 0.08:
+            centers.append(origin + center)
+    return centers
+
+
+def _hinge_axis(bodies, y_min, depth):
+    """Find coaxial pin and bore sections on opposite leaves."""
+    observations = []
+    for y in y_min + depth * np.linspace(0.105, 0.895, 11):
+        pin_centers = [_circular_sections(body, y, 2.0, 0.15) for body in bodies]
+        bore_centers = [_circular_sections(body, y, 2.4, 0.15) for body in bodies]
+        for index, centers in enumerate(pin_centers):
+            for x, z in centers:
+                point = [[x, y, z]]
+                if not any(np.linalg.norm(np.array([x, z]) - center) <= 0.10
+                           for center in bore_centers[1 - index]):
+                    continue
+                if bodies[index].contains(point)[0] and not bodies[1 - index].contains(point)[0]:
+                    observations.append((index, y, np.array([x, z])))
+    if not observations:
+        raise ValueError("no matching Ø4 pin and bore on opposite bodies")
+    owner, first_y, origin = observations[0]
+    if any(index != owner or np.linalg.norm(center - origin) > 0.05
+           for index, _, center in observations):
+        raise ValueError("pin and bore do not identify one straight Y axis")
+    if len(observations) < 2 or observations[-1][1] - first_y < 2.0:
+        raise ValueError("pin and bore axis needs matching sections at least 2 mm apart")
+    x, z = np.mean([center for _, _, center in observations], axis=0)
+    return owner, np.array([x, first_y, z])
+
+
+def _hinge_travel(fixed, moving, radius, direction):
+    """Certify at least 0.25 mm clearance through a signed 90° sweep."""
+    from manifold3d import Error
+
+    clearance = 0.25
+    resolution = 0.05  # degrees, below which an unresolved interval fails
+    intervals = [(0.0, 90.0)]
+    unresolved = None
+    while intervals:
+        low, high = intervals.pop()
+        angle = (low + high) / 2
+        rotated = moving.rotate((0, direction * angle, 0))
+        # No point can move more than this chord length from the midpoint
+        # pose. Distance can decrease by at most that displacement.
+        motion_bound = 2 * radius * np.sin(np.radians(high - low) / 4)
+        search = clearance + motion_bound + 1e-6
+        gap = fixed.min_gap(rotated, search)
+        if not np.isfinite(gap):
+            return False, "could not measure a finite rotation gap"
+        if gap >= clearance + motion_bound:
+            continue
+        if high - low > resolution:
+            intervals.extend(((angle, high), (low, angle)))
+            continue
+        if gap < clearance:
+            overlap = fixed ^ rotated
+            if overlap.status() != Error.NoError:
+                return False, f"solid intersection failed at {direction * angle:+.2f}°"
+            return False, (f"gap {gap:.4f} mm at {direction * angle:+.2f}° "
+                           f"(need {clearance:.2f} mm, overlap {overlap.volume():.4g} mm³)")
+        if unresolved is None:
+            unresolved = direction * angle
+    if unresolved is not None:
+        return False, f"could not certify {clearance:.2f} mm clearance near {unresolved:+.2f}°"
+    return True, f"certified {direction * 90:+d}° travel with at least {clearance:.2f} mm clearance"
+
+
+def hinge_motion(paths):
+    from manifold3d import Error
+    from gates import _manifold, material_bodies
+
+    mesh = trimesh.load_mesh(paths["hinge"])
+    try:
+        bodies, _ = material_bodies(mesh)
+        if len(bodies) != 2:
+            return False, f"hinge motion needs two material bodies, found {len(bodies)}"
+        owner, pivot = _hinge_axis(bodies, mesh.bounds[0, 1], mesh.extents[1])
+    except ValueError as error:
+        return False, f"hinge axis: {error}"
+    fixed, moving = [_manifold(bodies[i]).translate(tuple(-pivot)) for i in (owner, 1 - owner)]
+    if any(body.status() != Error.NoError or body.is_empty() for body in (fixed, moving)):
+        return False, "could not convert both hinge leaves to solids"
+    radius = np.linalg.norm(bodies[1 - owner].vertices[:, [0, 2]] - pivot[[0, 2]], axis=1).max()
+    details = []
+    for direction in (1, -1):
+        passed, detail = _hinge_travel(fixed, moving, radius, direction)
+        if passed:
+            return True, detail
+        details.append(detail)
+    return False, "hinge cannot complete 90° in either direction: " + " | ".join(details)
+
+
 def probes(path, inside, outside):
     m = trimesh.load(path)
     bad = []
@@ -119,8 +225,8 @@ CASES2 = [
   specs={"bolt": {"bbox": (5.9, 5.9, 20), "tol": 0.35}, "nut": {"bbox": (12, 12, 8), "tol": 0.3}},
   extra=[thread_profiles, thread_mate]),
  dict(id="t5a_hinge", tier=5, files=["hinge"],
-  prompt="A print-in-place hinge, one STL, two separate bodies that can rotate against each other after printing. Two flat leaves, each 40 mm long (X) x 30 mm wide (Y) x 3 mm thick, lying flat on the bed with their long faces down, joined along a 30 mm edge by a pin hinge whose axis runs along Y. Barrel outside diameter 8 mm, pin diameter 4 mm, 0.4 mm clearance between all moving parts so they do not fuse when printed.",
-  specs={"hinge": {"watertight": True, "bodies": 2, "min_gap": (0.25, 0.8)}}, extra=[hinge_gap]),
+  prompt="A print-in-place hinge, one STL, two separate bodies that can rotate against each other by at least 90 degrees from flat in at least one direction after printing. Two flat leaves, each 40 mm long (X) x 30 mm wide (Y) x 3 mm thick, lying flat on the bed with their long faces down, joined along a 30 mm edge by a pin hinge whose axis runs along Y. Barrel outside diameter 8 mm, pin diameter 4 mm, 0.4 mm clearance between all moving parts so they do not fuse when printed.",
+  specs={"hinge": {"watertight": True, "bodies": 2, "min_gap": (0.25, 0.8)}}, extra=[hinge_gap, hinge_motion]),
  dict(id="t6a_funnel", tier=6, files=["funnel"],
   prompt="A plain cone-shaped funnel, open at both ends, 30 mm tall, standing on its small end. Inside diameter 40 mm at the top opening and 10 mm at the bottom spout, straight taper between them, 2 mm wall. No separate neck.",
   specs={"funnel": {"bbox": (44.5, 44.5, 30), "tol": 1.3,

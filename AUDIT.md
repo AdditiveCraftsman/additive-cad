@@ -299,3 +299,18 @@ The previous grader accepted a plate with three short posts and another with a 4
 | Reference and control deliveries | 15/15 passed. [Local grades](runs/standoff-grades.txt) |
 
 This check grades the four cylindrical posts of T3a. Plate thickness remains sampled, and physical board alignment remains unverified.
+
+## Follow-up verification — hinge motion
+
+T5a now asks for 90° of travel from flat in at least one direction. The motion grader derives the Y axis from matching Ø4 pin and bore sections on opposite bodies. It retains the static fit checks and requires at least 0.25 mm clearance throughout the qualifying sweep. For each interval, the maximum chord displacement of the moving leaf bounds how much the minimum gap can shrink from the midpoint. Intervals without a sufficient margin are subdivided. A measured shortfall or an unresolved interval at 0.05° resolution fails. This checks rigid motion of the exported solid geometry.
+
+The jam fixture passes the static check at a 0.400 mm gap and has zero overlap at 0° and ±90°. Its intermediate overlap is about 1.35 mm³ at +10° and 2.24 mm³ at −30°. The motion grader rejects both travel directions. A translated fixture with one blocked direction still passes in the free direction. [Reference sweep](runs/hinge-motion-baseline.txt) · [Stop fixture measurements](runs/hinge-stop-probe.txt)
+
+| Check | Observed result |
+|---|---|
+| Targeted hinge motion cases | 3/3 passed. Covers a translated axis and one free direction, intermediate collisions despite clear endpoints, and separate bodies with no hinge axis. [Targeted transcript](runs/hinge-motion-targeted.txt) |
+| Original regression suite | 29/29 passed. [Local transcript](runs/hinge-motion-regression.txt) |
+| Adversarial suite | 87/87 passed. [Local transcript](runs/hinge-motion-audit.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/hinge-motion-grades.txt) |
+
+The grader relies on identifiable circular pin and bore sections. It does not verify print fusing, elastic motion, physical operating force, wear or durability.

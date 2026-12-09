@@ -30,6 +30,15 @@ vertices and 2,048 triangle centroids per mesh. This comparison can miss discrep
 
 The command exits 0 if every selected case passes, 1 if any case fails, and 2 for invalid CLI arguments.
 
+### Hinge evaluation
+
+T5a requires 90° of motion from flat in at least one direction. The grader finds the Y axis using matching
+pin and bore sections, then checks the relative rotation of the two rigid bodies. It requires at least 0.25 mm
+clearance at rest and throughout the qualifying sweep. Between poses, it bounds the maximum possible change in
+clearance from the rotation angle and the moving part's radius. An interval that still cannot be verified at
+0.05° resolution fails. The evaluation applies to the exported geometry. It does not measure printed motion,
+fusing, compliance, or the effect of loads.
+
 ## When to re-run
 After any skill edit, and after a build123d / trimesh version bump (run regress.py in a venv per version).
 

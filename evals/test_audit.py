@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from build123d import Box, Cylinder, Pos, Rot, export_step, export_stl
+from build123d import Box, Compound, Cylinder, Pos, Rot, export_step, export_stl
 import trimesh
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -380,6 +380,62 @@ class AuditTests(unittest.TestCase):
                 self.mesh(box((85, 29, 2)), box((84, 30, 2), (0, 0, 2 + gap)))
                 actual, detail = hinge_gap({"hinge": self.path})
                 self.assertEqual(actual, expected, detail)
+
+    def motion_hinge_fixture(self, *, upper=False, lower=False):
+        def cylinder(radius, start, end):
+            return Pos(0, (start + end) / 2, 4) * Rot(X=90) * Cylinder(radius, end - start)
+
+        pin_leaf = cylinder(4, 0, 10) + cylinder(4, 20, 30) + cylinder(2, 0, 30)
+        pin_leaf += Pos(-22, 5, 1.5) * Box(44, 10, 3) + Pos(-22, 25, 1.5) * Box(44, 10, 3)
+        pin_leaf += Pos(-28, 15, 1.5) * Box(32, 30, 3)
+        knuckle_leaf = cylinder(4, 10.4, 19.6) + Pos(22, 15, 1.5) * Box(44, 9.2, 3)
+        knuckle_leaf += Pos(28, 15, 1.5) * Box(32, 30, 3)
+        knuckle_leaf -= cylinder(2.4, 10.4, 19.6)
+        if upper:
+            pin_leaf += Pos(3, 9, 6) * Box(10, 1.5, 1) + Pos(6.5, 10.1, 6) * Box(3, 2.4, 1)
+        if lower:
+            pin_leaf += Pos(3, 9, -0.15) * Box(10, 1.5, 1.1)
+            pin_leaf += Pos(6.5, 10.1, -0.65) * Box(3, 2.4, 0.5)
+        return pin_leaf, knuckle_leaf
+
+    def test_hinge_motion_accepts_one_direction_with_translated_axis(self):
+        from specs2 import hinge_motion
+
+        # A lower stop blocks +Y rotation. The other direction is free.
+        fixed, moving = self.motion_hinge_fixture(lower=True)
+        self.solid(Pos(17, -26, 11) * Compound([moving, fixed]))
+        valid, detail = hinge_motion({"hinge": self.path})
+        self.assertTrue(valid, detail)
+        self.assertIn("-90° travel", detail)
+
+    def test_hinge_motion_rejects_intermediate_jams_despite_clear_endpoints(self):
+        from specs2 import CASES2, hinge_gap, hinge_motion
+
+        case = next(candidate for candidate in CASES2 if candidate["id"] == "t5a_hinge")
+        self.assertIn(hinge_motion, case["extra"])
+        fixed, moving = self.motion_hinge_fixture(upper=True, lower=True)
+        self.solid(Compound([fixed, moving]))
+        valid, detail = hinge_gap({"hinge": self.path})
+        self.assertTrue(valid, detail)
+        fixed_body, moving_body = gates.material_bodies(trimesh.load_mesh(self.path))[0]
+        still, turn = (gates._manifold(body).translate((0, 0, -4)) for body in (fixed_body, moving_body))
+        for angle in (-90, 0, 90):
+            self.assertAlmostEqual((still ^ turn.rotate((0, angle, 0))).volume(), 0, places=6)
+        for angle in (-30, 10):
+            self.assertGreater((still ^ turn.rotate((0, angle, 0))).volume(), 1.0)
+        valid, detail = hinge_motion({"hinge": self.path})
+        self.assertFalse(valid, detail)
+        self.assertIn("90° in either direction", detail)
+        self.assertIn("gap", detail)
+
+    def test_hinge_motion_rejects_clear_parts_without_pin_axis(self):
+        from specs2 import hinge_gap, hinge_motion
+
+        self.mesh(box((85, 29, 2)), box((84, 30, 2), (0, 0, 2.4)))
+        self.assertTrue(hinge_gap({"hinge": self.path})[0])
+        valid, detail = hinge_motion({"hinge": self.path})
+        self.assertFalse(valid, detail)
+        self.assertIn("no matching Ø4 pin and bore", detail)
 
     def thread_pair(self, stud_clearance=0, nut_clearance=0.4, nut_pitch=1.0):
         from threads import make_external_thread, make_internal_thread

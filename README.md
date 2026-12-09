@@ -130,7 +130,7 @@ python -I evals/regress.py /tmp/reg        # exit code 1 on any failure
 
 - The fit coupons are geometry-checked only. No printed calibration results are included yet, so measure your own.
 - Each eval case was run once, by the same model family that wrote the skill.
-- The hinge check measures clearance, not motion.
+- The hinge evaluation checks a 90° rigid rotation with at least 0.25 mm clearance. Printed motion still needs a physical test.
 - Fit calibration only covers holes along Z. Horizontal holes sag differently.
 - Hardware dimensions in `references/hardware.md` come from datasheets. Clone boards vary, so verify anything critical.
 
