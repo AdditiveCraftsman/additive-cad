@@ -330,3 +330,19 @@ The historical source file was unavailable. The native comparison verifies expor
 | Adversarial suite | 90/90 passed. [Local transcript](runs/step-edit-audit.txt) |
 | Reference and control deliveries | 15/15 passed, including the regenerated T7b edit. [Local grades](runs/step-edit-grades.txt) |
 | Fixture replay | Both exports had SHA-256 `f56939948d69fa2f930606237309ee0321b7f3f2f180d0ff2e4d890640d5318a`. |
+
+## Follow-up verification — circuit-board case shell and posts
+
+**T3b, high severity, runtime-confirmed.** On the unchanged grader, four matched STEP and STL pairs passed with incorrect geometry. A thin floor measured 1.5 mm, thick walls measured 3 mm, one short post measured 3.5 mm tall and one narrow post measured Ø3.4 mm. The changes retained the outside dimensions and all four pilot holes. The nominal fixture passed as a positive control. [Baseline grade transcript](runs/case-audit-baseline.txt) · [Fixture generator](runs/case-audit-baseline.py)
+
+The grader now checks the 42.5 × 29 mm cavity span and uses minimum and maximum material envelopes for the rectangular shell and individual posts. It measures the post centres from their inward-facing arcs relative to the neighbouring walls, and checks height above the nearby floor. The wall thickness, floor thickness, cavity spans, post diameter and height, and the two inside-wall offsets use a ±0.25 mm allowance. An initial check rejected nominal CAD posts exported at the exact diameter boundaries. The final radial envelopes allow 0.01 mm for STL faceting and the perimeter fit, and both boundary fixtures pass. Solid comparisons catch local floor pockets, wall notches and protrusions away from the measurement lines. The existing pilot checks still apply. [Evaluation guide](evals/README.md#circuit-board-case) · [Adversarial tests](evals/test_audit.py) · [Manifold Boolean operations](https://manifoldcad.org/docs/html/classmanifold_1_1_manifold.html)
+
+The span measurement uses the two cavity midlines at Z = 10 mm above the bottom. The solid comparison bounds the rest of the cavity through the wall, floor and post envelopes. PCB insertion, screw engagement and printed dimensions remain unverified.
+
+| Check | Observed result |
+|---|---|
+| End-to-end replay | Nominal pair passed. All four defective pairs remained valid deliveries and failed the revised spec. [Local transcript](runs/board-case-recheck-final.txt) |
+| Targeted circuit-board tests | 3/3 passed, covering nominal, translated and boundary parts, incorrect dimensions, and local solid defects. [Local transcript](runs/board-case-targeted-final.txt) |
+| Original regression suite | 29/29 passed. [Local transcript](runs/board-case-regression-final.txt) |
+| Adversarial suite | 93/93 passed. [Local transcript](runs/board-case-audit-final.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/board-case-grades-final.txt) |

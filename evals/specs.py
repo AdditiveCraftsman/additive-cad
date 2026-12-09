@@ -226,6 +226,109 @@ def pi_standoffs(path):
     return True, "four standoffs meet their 5.00 ± 0.25 mm height and 6.00 ± 0.25 mm diameter envelopes"
 
 
+CASE_POST_POINTS = list(product((-18.75, 18.75), (-12, 12)))
+
+
+def circuit_board_case(path):
+    """Check the T3b shell, cavity and each floor-mounted post."""
+    from manifold3d import Error, Manifold, OpType
+    from gates import _manifold
+
+    mesh = trimesh.load_mesh(path)
+    if not mesh.is_volume:
+        return False, "case comparison needs a closed positive-volume mesh"
+    mesh.apply_translation(-mesh.bounds[0])
+    width, depth, height = mesh.extents
+    half = np.array([width, depth]) / 2
+    delivered = _manifold(mesh)
+    if delivered.status() != Error.NoError or delivered.is_empty():
+        return False, f"cannot compare case solid: {delivered.status()}"
+
+    cavity_faces = []
+    for axis, span, expected in ((0, width, 42.5), (1, depth, 29.0)):
+        axis_name = "XY"[axis]
+        start = np.array([*half, 10.0])
+        start[axis] = -1
+        locations, _, _ = mesh.ray.intersects_location([start], [np.eye(3)[axis]])
+        hits = np.sort(locations[:, axis])
+        if len(hits) != 4:
+            return False, f"{axis_name} cavity at Z=10: expected four wall intersections"
+        inside_low, inside_high = hits[1:3]
+        if (abs(inside_high - inside_low - expected) > 0.25
+                or not 1.75 <= inside_low <= 2.25
+                or not 1.75 <= span - inside_high <= 2.25):
+            return False, (f"{axis_name} cavity span {inside_high - inside_low:.3f} mm "
+                           f"(want {expected:g} ± 0.25); walls {inside_low:.3f} and "
+                           f"{span - inside_high:.3f} mm (want 2.00 ± 0.25)")
+        cavity_faces.append((inside_low, inside_high))
+
+    outer = Manifold.cube((width, depth, height))
+
+    def shell(wall, floor):
+        cavity = Manifold.cube((width - 2 * wall, depth - 2 * wall, height))
+        return outer - cavity.translate((wall, wall, floor))
+
+    problems = []
+    permitted = [shell(2.25, 3.25)]
+
+    def compare(region, label):
+        if region.status() != Error.NoError:
+            problems.append(f"{label}: solid comparison failed")
+        elif region.volume() > 1e-5:
+            bounds = [round(value, 3) for value in region.bounding_box()]
+            problems.append(f"{label}: {region.volume():.4g} mm³, local bounds {bounds}")
+
+    compare(shell(1.75, 2.75) - delivered, "missing required wall or floor material")
+    angles = np.radians(np.linspace(12, 78, 7))
+    inward_arc = np.column_stack((np.cos(angles), np.sin(angles)))
+    polygon_margin = np.cos(np.pi / 96)
+    radius_mesh_margin = 0.01  # mm for facet chord error and perimeter fit
+    for point in CASE_POST_POINTS:
+        target = half + point
+        signs = np.sign(point)
+        wall_corner = [faces[int(sign > 0)] for faces, sign in zip(cavity_faces, signs)]
+        expected_center = wall_corner - 2.5 * signs
+
+        floor_probe = [*(target - 4 * signs), -1]
+        locations, _, _ = mesh.ray.intersects_location([floor_probe], [[0, 0, 1]])
+        hits = np.sort(locations[:, 2])
+        if len(hits) != 2 or not 2.75 <= hits[-1] <= 3.25:
+            return False, f"floor near post {point}: expected 3.00 ± 0.25 mm, found {hits.round(3).tolist()}"
+        base = float(hits[-1])
+
+        # Observe the round perimeter from inside the cavity, away from its
+        # two tangencies with the walls and away from the blind pilot.
+        directions = np.column_stack((inward_arc * signs, np.zeros(len(angles))))
+        start = np.array([*target, base + 2]) - 5 * directions
+        locations, _, _ = mesh.ray.intersects_location(start, directions, multiple_hits=False)
+        if len(locations) != len(angles):
+            return False, f"post {point}: missing part of the inward-facing perimeter"
+        xy = locations[:, :2] - target
+        fit, _, rank, _ = np.linalg.lstsq(
+            np.column_stack((2 * xy, np.ones(len(xy)))), np.sum(xy ** 2, axis=1), rcond=None)
+        center = target + fit[:2]
+        if rank < 3 or np.any(np.abs(center - expected_center) > 0.25):
+            return False, f"post {point}: expected a round post centred 2.50 ± 0.25 mm in from both walls"
+
+        # The pilot may be off-centre and up to 3.5 mm deep at the minimum
+        # post height. The existing hole gate checks its actual position,
+        # opening, diameter and depth.
+        pilot = Manifold.cylinder(5, (0.9 + 0.075 + 0.3) / polygon_margin, circular_segments=96)
+        pilot = pilot.translate((*target, base + 0.25))
+        minimum = Manifold.cylinder(3.75, 2.375 - radius_mesh_margin, circular_segments=96).translate((*center, base))
+        maximum = Manifold.cylinder(5.25, (2.625 + radius_mesh_margin) / polygon_margin, circular_segments=96)
+        # Extend down one millimetre into the permitted floor so the
+        # envelope covers the root even when the mesh floor is uneven.
+        permitted.append(maximum.translate((*center, base - 1)))
+        compare(minimum - pilot - delivered, f"post {point} missing required material")
+
+    excess = Manifold.batch_boolean([delivered, *permitted], OpType.Subtract)
+    compare(excess, "extra material outside the case and post envelopes")
+    if problems:
+        return False, " | ".join(problems)
+    return True, "whole-solid case shell and four floor-mounted post envelopes"
+
+
 CASES = [
  dict(id="t0a_plate", tier=0,
   prompt="Make me a 60 x 40 x 8 mm mounting plate with a 4.5 mm hole in each corner, centered 6 mm in from each edge. Hole axes run through the 8 mm thickness.",
@@ -263,5 +366,5 @@ CASES = [
  dict(id="t3b_case", tier=3,
   prompt="Open-top case bottom for a 40.5 x 27 mm circuit board. Cavity is the board plus 1 mm clearance on every side, walls are 2 mm, floor is 3 mm, overall height 18 mm. Four round posts, 5 mm diameter and 4 mm tall, stand on the floor with their centers 2.5 mm in from the inside walls (so one in each inside corner), each with a 1.8 mm pilot hole 3 mm deep from the top of the post.",
   spec={"bbox": (46.5, 33, 18), "holes": [{"d": 1.8, "axis": "Z", "count": 4, "through": False, "open": "+", "depth": 3, "origin": "bbox_center",
-        "at": [(18.75, 12), (-18.75, 12), (18.75, -12), (-18.75, -12)]}]}),
+        "at": CASE_POST_POINTS}]}, extra=[circuit_board_case]),
 ]

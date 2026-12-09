@@ -30,6 +30,14 @@ vertices and 2,048 triangle centroids per mesh. This comparison can miss discrep
 
 The command exits 0 if every selected case passes, 1 if any case fails, and 2 for invalid CLI arguments.
 
+### Circuit-board case
+
+T3b compares the exported mesh against minimum and maximum solid envelopes for the 2 mm walls,
+3 mm floor and four Ø5 × 4 mm posts. These dimensions have a ±0.25 mm allowance. The 42.5 × 29 mm
+cavity span is checked along both midlines at 10 mm above the exterior bottom, also within ±0.25 mm.
+The post centres are measured from their cavity-facing perimeter and must be 2.50 ± 0.25 mm in from
+each adjoining wall. The radial comparisons allow an additional 0.01 mm for STL faceting and circle-fit error. The existing pilot-hole requirements still apply.
+
 ### STEP edit input and verification
 
 Before running T7b, copy `fixtures/t7b_edit/pi3b_mount_fixed.step` to the generating agent's work directory.

@@ -836,6 +836,71 @@ class AuditTests(unittest.TestCase):
         self.assertFalse(passed, detail)
         self.assertIn("material outside the four standoffs", detail)
 
+    def circuit_board_fixture(self, floor=3, wall=2, post_height=4, post_radius=2.45, one_post=False):
+        shape = Pos(0, 0, 9) * Box(46.5, 33, 18)
+        shape -= Pos(0, 0, floor + 9) * Box(46.5 - 2 * wall, 33 - 2 * wall, 18)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                changed = not one_post or sx == sy == 1
+                height = post_height if changed else 4
+                radius = post_radius if changed else 2.45
+                # Keep the pilot pattern when reproducing incorrect walls.
+                shift = wall - 2 if abs(wall - 2) < 0.2 else 0
+                x, y = sx * (18.75 - shift), sy * (12 - shift)
+                shape += Pos(x, y, floor + (height - 1) / 2) * Cylinder(radius, height + 1)
+                shape -= Pos(x, y, floor + height - 1) * Cylinder(0.9, 4)
+        return shape
+
+    def test_circuit_board_case_accepts_nominal_and_translated_in_tolerance_parts(self):
+        from specs import circuit_board_case
+
+        for part in (self.circuit_board_fixture(),
+                     Pos(11, -7, 6) * self.circuit_board_fixture(
+                         floor=3.2, wall=2.1, post_height=4.15, post_radius=2.4),
+                     self.circuit_board_fixture(
+                         floor=2.75, wall=2.125, post_height=3.75, post_radius=2.375),
+                     self.circuit_board_fixture(floor=3.25, post_height=4.25, post_radius=2.625)):
+            self.solid(part)
+            passed, detail = circuit_board_case(self.path)
+            self.assertTrue(passed, detail)
+
+    def test_circuit_board_case_rejects_bad_dimensions_that_keep_pilots(self):
+        from specs import circuit_board_case
+
+        case = next(entry for entry in CASES if entry["id"] == "t3b_case")
+        self.assertIn(circuit_board_case, case["extra"])
+        for changes, reason in (
+            ({"floor": 1.5}, "floor"),
+            ({"wall": 3}, "cavity span"),
+            ({"post_height": 3.5, "one_post": True}, "post (18.75, 12)"),
+            ({"post_radius": 1.7, "one_post": True}, "post (18.75, 12)"),
+            ({"post_height": 4.6, "one_post": True}, "extra material"),
+        ):
+            with self.subTest(changes=changes):
+                self.solid(self.circuit_board_fixture(**changes))
+                self.verdict(True, gates.assert_spec, case["spec"])
+                passed, detail = circuit_board_case(self.path)
+                self.assertFalse(passed, detail)
+                self.assertIn(reason, detail)
+
+    def test_circuit_board_case_rejects_local_floor_and_wall_defects(self):
+        from specs import circuit_board_case
+
+        nominal = self.circuit_board_fixture()
+        floor_pocket = Pos(7, 8, 3) * Box(2, 2, 1.4)
+        wall_pocket = Pos(21.25, 8, 12) * Box(1.4, 2, 2)
+        misplaced_rib = Pos(21, 8, 12) * Box(1.6, 2, 2)
+        for part, reason in (
+            (nominal - floor_pocket, "missing required wall or floor material"),
+            (nominal - wall_pocket, "missing required wall or floor material"),
+            (nominal + misplaced_rib, "extra material outside the case"),
+        ):
+            with self.subTest(reason=reason):
+                self.solid(part)
+                passed, detail = circuit_board_case(self.path)
+                self.assertFalse(passed, detail)
+                self.assertIn(reason, detail)
+
     def test_step_edit_fixture_contains_original_holes_and_existing_relief(self):
         from build123d import import_step
         from edit_fixture import MOUNT_POINTS, SOURCE_STEP, requested_edit
