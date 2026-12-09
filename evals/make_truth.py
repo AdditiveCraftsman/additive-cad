@@ -59,5 +59,5 @@ save("t7a_bezel", None, bz.part)
 
 # t7b edit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from specs2 import _truth_edit
-save("t7b_edit", None, _truth_edit())
+from edit_fixture import SOURCE_STEP, requested_edit
+save("t7b_edit", None, requested_edit(import_step(SOURCE_STEP)))

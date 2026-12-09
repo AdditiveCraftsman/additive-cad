@@ -3,6 +3,8 @@ import numpy as np, trimesh, sys
 import os, pathlib
 sys.path.insert(0, str(pathlib.Path(os.environ.get("ADDITIVE_CAD_ROOT", str(pathlib.Path(__file__).resolve().parent.parent / "additive-cad"))) / "scripts"))
 
+from edit_fixture import MOUNT_POINTS, SOURCE_STEP, verify_edit_step
+
 def _slice_radii(m, z):
     seg = trimesh.intersections.mesh_plane(m, [0, 0, 1], [0, 0, z])
     if len(seg) == 0: return None
@@ -207,18 +209,6 @@ def edit_probes(paths):
     m = trimesh.load(paths["edit"])
     return probes(paths["edit"], inside=[(20, 0, 0), (31, 8, 0), (31, -8, 0), (0, 0, 0)], outside=[(30.5, 0, 0), (32, 4, 0), (29, -4.9, 0)])
 
-def _truth_edit():
-    from build123d import Box, Cylinder, Pos, fillet, Axis, BuildPart, BuildSketch, Locations, Circle, Plane, extrude, Hole, export_step
-    P = [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]
-    with BuildPart() as pi:
-        Box(65, 56, 3); fillet(pi.edges().filter_by(Axis.Z), radius=2)
-        with BuildSketch(pi.faces().sort_by(Axis.Z)[0]):
-            with Locations(*P): Circle(3)
-        extrude(amount=5)
-        with Locations(*P): Hole(radius=1.6, depth=20)
-    p = pi.part - Pos(32.5 - 2, 0, 0) * Box(4, 10, 20)      # notch: 4 deep (X), 10 wide (Y), through plate
-    return p
-
 CASES2 = [
  dict(id="t4a_thread_pair", tier=4, files=["bolt", "nut"],
   prompt="Make an M6 x 1.0 threaded stud (no head) 20 mm long, and a matching nut 8 mm thick with a 12 mm round outside diameter. Both will be printed on an FDM printer and the nut has to turn on the stud by hand, so allow 0.4 mm total (diametral) clearance in the threads. Axes vertical, each part standing on its flat end. Two separate parts: t4a_thread_pair_bolt and t4a_thread_pair_nut.",
@@ -243,8 +233,8 @@ CASES2 = [
          "holes": [{"d": 4.5, "axis": "Z", "count": 4, "origin": "bbox_center", "at": [(54, 34), (-54, 34), (54, -34), (-54, -34)]}],
          "sections": [{"axis": "Z", "at": 0.5, "inner": (100, 60), "tol": 0.6}, {"axis": "Z", "at": 2.5, "inner": (84, 44), "tol": 0.6}]}},
   extra=[bezel_probes]),
- dict(id="t7b_edit", tier=7, files=["edit"], inputs=["pi3b_mount_fixed.step"],
+ dict(id="t7b_edit", tier=7, files=["edit"], inputs=[SOURCE_STEP.name],
   prompt="I have a Raspberry Pi mounting plate as a STEP file (in your work directory: pi3b_mount_fixed.step). Edit it, don't rebuild it from scratch: enlarge the four mounting holes from 2.8 mm to 3.2 mm, and cut a notch into the +X edge: 10 mm wide along Y, centered on Y=0, 4 mm deep along X, through the full 3 mm plate thickness. Everything else stays exactly as is. Export the edited part.",
-  specs={"edit": {"bbox": (65, 56, 8), "volume": (10987, 11209), "holes": [{"d": 3.2, "axis": "Z", "count": 4, "origin": "world", "at": [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]}], "strict_holes": True}},
-  extra=[edit_probes]),
+  specs={"edit": {"bbox": (65, 56, 8), "volume": (10987, 11209), "holes": [{"d": 3.2, "axis": "Z", "count": 4, "origin": "world", "at": MOUNT_POINTS}], "strict_holes": True}},
+  extra=[edit_probes], step_checks=[verify_edit_step]),
 ]

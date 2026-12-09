@@ -132,9 +132,11 @@ def _grade_case(run, case):
         spec_pass &= spec_ok
         print_pass &= print_ok
         issues.extend(f"{path.name}: {failure}" for failure in spec_failures + print_failures)
-    for check in case.get("extra", []):
+    checks = [(check, paths if case.get("files") else str(paths[None])) for check in case.get("extra", [])]
+    checks.extend((check, steps) for check in case.get("step_checks", []))
+    for check, inputs in checks:
         try:
-            passed, message = check(paths if case.get("files") else str(paths[None]))
+            passed, message = check(inputs)
         except Exception as error:
             passed, message = False, f"{check.__name__}: {error}"
         spec_pass &= bool(passed)

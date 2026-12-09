@@ -836,6 +836,68 @@ class AuditTests(unittest.TestCase):
         self.assertFalse(passed, detail)
         self.assertIn("material outside the four standoffs", detail)
 
+    def test_step_edit_fixture_contains_original_holes_and_existing_relief(self):
+        from build123d import import_step
+        from edit_fixture import MOUNT_POINTS, SOURCE_STEP, requested_edit
+        from math import pi
+
+        source = import_step(SOURCE_STEP)
+        self.solid(source)
+        self.verdict(True, gates.assert_spec, {
+            "bbox": (65, 56, 8),
+            "holes": [{"d": 2.8, "count": 4, "at": MOUNT_POINTS}],
+            "strict_holes": True,
+        })
+        self.assertFalse(source.is_inside((-19, 12, 1.2)))
+        self.assertTrue(source.is_inside((30, 0, 0)))
+        edited = requested_edit(source)
+        self.assertAlmostEqual(source.volume - edited.volume,
+                               4 * pi * (1.6 ** 2 - 1.4 ** 2) * 8 + 4 * 10 * 3, places=4)
+
+    def test_step_edit_rejects_unrelated_removal_and_filled_source_relief(self):
+        from build123d import import_step
+        from edit_fixture import SOURCE_STEP, requested_edit, verify_edit_step
+
+        expected = requested_edit(import_step(SOURCE_STEP))
+        step = self.tmp / "edit.step"
+        export_step(expected, step)
+        valid, detail = verify_edit_step({"edit": step})
+        self.assertTrue(valid, detail)
+        for mutant, reason in [
+            (expected - Pos(-11, 17, 1.5) * Box(2, 2, 0.8), "unrequested removal"),
+            (expected + Pos(-19, 12, 1.15) * Box(3.2, 2.2, 0.7), "extra or uncut material"),
+        ]:
+            with self.subTest(reason=reason):
+                export_step(mutant, step)
+                valid, detail = verify_edit_step({"edit": step})
+                self.assertFalse(valid, detail)
+                self.assertIn(reason, detail)
+
+    def test_step_edit_grader_rejects_unrequested_change_that_passes_stl_probes(self):
+        from build123d import import_step
+        from edit_fixture import SOURCE_STEP, requested_edit
+        from specs2 import CASES2, edit_probes
+
+        case = self.tmp / "t7b_edit"
+        case.mkdir()
+        part = requested_edit(import_step(SOURCE_STEP)) - Pos(-11, 17, 1.5) * Box(2, 2, 0.8)
+        stl = case / "t7b_edit.stl"
+        export_stl(part, stl)
+        export_step(part, case / "t7b_edit.step")
+        # A supplied copy cannot redefine the grader's trusted input.
+        export_step(import_step(SOURCE_STEP) - Pos(-11, 17, 1.5) * Box(2, 2, 0.8), case / SOURCE_STEP.name)
+        requirements = next(entry["specs"]["edit"] for entry in CASES2 if entry["id"] == "t7b_edit")
+        self.path = stl
+        self.verdict(True, gates.assert_spec, requirements)
+        valid, detail = edit_probes({"edit": stl})
+        self.assertTrue(valid, detail)
+        result = self.grade("t7b_edit")
+        row, = self.grade_rows()
+        self.assertTrue(row["valid"], result.stdout + result.stderr)
+        self.assertFalse(row["spec"], result.stdout)
+        self.assertIn("unrequested removal: 1.6 mm³", row["detail"])
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
     def grade(self, *cases):
         return subprocess.run([sys.executable, "-X", "utf8", "-I", str(ROOT / "evals" / "grade.py"),
                                str(self.tmp), *cases], capture_output=True, text=True, encoding="utf-8")

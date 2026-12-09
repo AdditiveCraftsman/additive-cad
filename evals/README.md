@@ -30,6 +30,18 @@ vertices and 2,048 triangle centroids per mesh. This comparison can miss discrep
 
 The command exits 0 if every selected case passes, 1 if any case fails, and 2 for invalid CLI arguments.
 
+### STEP edit input and verification
+
+Before running T7b, copy `fixtures/t7b_edit/pi3b_mount_fixed.step` to the generating agent's work directory.
+It is a synthetic source fixture created for this audit. It includes a shallow off-centre relief that the edit
+must preserve. To recreate the fixture in a separate directory, run
+`python -I edit_fixture.py <output_dir>/pi3b_mount_fixed.step` from `evals/`.
+
+The grader applies the four bore expansions and edge notch to its own copy of that STEP. It subtracts
+the delivered STEP from the expected solid and vice versa. A difference over 0.0001 mm³ fails. The ordinary
+STL/STEP agreement and STL feature checks still apply. Equivalent exported geometry can pass regardless of
+how it was authored. STEP comparison cannot establish the modeller's edit history.
+
 ### Hinge evaluation
 
 T5a requires 90° of motion from flat in at least one direction. The grader finds the Y axis using matching
