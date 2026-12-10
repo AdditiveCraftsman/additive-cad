@@ -180,17 +180,61 @@ def probes(path, inside, outside):
         if bool(res[i]) != want: bad.append((p.tolist(), "should be material" if want else "should be empty"))
     return not bad, "probes ok" if not bad else f"probe failures {bad}"
 
-def bezel_probes(paths):
-    p = paths["bezel"]
-    return probes(p, inside=[(0, -20, None), (0, 28, None), (55, 0, None)], outside=[]) if False else _bezel(p)
+BEZEL_MOUNT_POINTS = [(54, 34), (-54, 34), (54, -34), (-54, -34)]
 
-def _bezel(p):
-    m = trimesh.load(p); z0 = m.bounds[0][2]
-    inside = [(0, -20, z0 + 2.5), (0, 28, z0 + 2.5), (48, 0, z0 + 1.0), (58, 38, z0 + 1.5), (-55, 20, z0 + 0.3)]
-    outside = [(0, 24, z0 + 2.5), (0, 0, z0 + 0.5), (59.5, 39.5, z0 + 1.5)]
-    # (48,0,.) is solid outside the 100 mm recess? recess is +-50, so use x=52 instead
-    inside[2] = (52, 0, z0 + 1.0)
-    return probes(p, inside, outside)
+
+def bezel_profile(paths):
+    """Check the rounded outline, offset window and rear recess over the entire bezel."""
+    from manifold3d import CrossSection, Error
+    from gates import _manifold
+
+    mesh = trimesh.load_mesh(paths["bezel"])
+    if not mesh.is_volume:
+        return False, "bezel comparison needs a closed positive-volume mesh"
+    origin = mesh.bounds.mean(axis=0)
+    origin[2] = mesh.bounds[0, 2]
+    mesh.apply_translation(-origin)
+    width, depth, _ = mesh.extents
+    delivered = _manifold(mesh)
+    if delivered.status() != Error.NoError or delivered.is_empty():
+        return False, f"cannot compare bezel solid: {delivered.status()}"
+
+    def envelope(radius, outline_margin, edge_allowance, recess_depth, thickness, hole_radius):
+        # A rounded rectangle is the offset of its smaller square-cornered core.
+        core = CrossSection.square((width - 2 * radius, depth - 2 * radius), center=True)
+        outline = core.offset(radius + outline_margin, circular_segments=128)
+        window = CrossSection.square((84 + 2 * edge_allowance, 44 + 2 * edge_allowance),
+                                     center=True).translate((0, 4))
+        recess = CrossSection.square((100 + 2 * edge_allowance, 60 + 2 * edge_allowance), center=True)
+        face = outline - window
+        hole = CrossSection.circle(hole_radius, 128)
+        for xy in BEZEL_MOUNT_POINTS:
+            face = face - hole.translate(xy)
+        return face.extrude(thickness) - recess.extrude(recess_depth)
+
+    # The shared hole gate checks individual diameters and centre positions.
+    # Give both their existing tolerances when bounding the removed material.
+    hole_band = 0.30 + 0.15 / 2
+    edge_band = 0.30 + 1e-5  # allow float32 STL rounding at a tolerance boundary
+    required = envelope(radius=6.25, outline_margin=-0.02, edge_allowance=edge_band,
+                        recess_depth=2.25, thickness=2.70 - 1e-5,
+                        hole_radius=(2.25 + hole_band) / np.cos(np.pi / 128))
+    permitted = envelope(radius=5.75, outline_margin=0.02, edge_allowance=-edge_band,
+                         recess_depth=1.75, thickness=3.30 + 1e-5, hole_radius=2.25 - hole_band)
+    for solid in (required, permitted):
+        if solid.status() != Error.NoError or solid.is_empty():
+            return False, "could not construct the bezel comparison envelopes"
+
+    problems = []
+    for label, region in (("missing bezel material", required - delivered),
+                          ("extra bezel material", delivered - permitted)):
+        if region.status() != Error.NoError:
+            return False, "bezel solid comparison failed"
+        if region.volume() > 1e-5:
+            bounds = [round(value, 3) for value in region.bounding_box()]
+            problems.append(f"{label}: {region.volume():.4g} mm³, plate-relative bounds {bounds}")
+    return (False, " | ".join(problems)) if problems else (True, "bezel outline, window and recess fit")
+
 
 def elbow_profile(paths):
     """Check the entire bore and wall of the two straight legs and quarter bend."""
@@ -334,9 +378,9 @@ CASES2 = [
  dict(id="t7a_bezel", tier=7, files=["bezel"],
   prompt="Replacement kiosk panel bezel, from my caliper notes. Flat plate 120 x 80 x 3 mm, outside corners rounded R6. Front face up, back face on the bed. A rectangular window 84 x 44 mm through the plate, centered left-to-right and sitting 4 mm toward the top (+Y) of plate center. On the back face a 100 x 60 mm recess, centered, 2 mm deep, for a membrane overlay (the window opens into this recess). Four M4 clearance holes, 4.5 mm, centered 6 mm in from each edge (so at plus/minus 54 mm and plus/minus 34 mm from center).",
   specs={"bezel": {"bbox": (120, 80, 3),
-         "holes": [{"d": 4.5, "axis": "Z", "count": 4, "origin": "bbox_center", "at": [(54, 34), (-54, 34), (54, -34), (-54, -34)]}],
+         "holes": [{"d": 4.5, "axis": "Z", "count": 4, "origin": "bbox_center", "at": BEZEL_MOUNT_POINTS}],
          "sections": [{"axis": "Z", "at": 0.5, "inner": (100, 60), "tol": 0.6}, {"axis": "Z", "at": 2.5, "inner": (84, 44), "tol": 0.6}]}},
-  extra=[bezel_probes]),
+  extra=[bezel_profile]),
  dict(id="t7b_edit", tier=7, files=["edit"], inputs=[SOURCE_STEP.name],
   prompt="I have a Raspberry Pi mounting plate as a STEP file (in your work directory: pi3b_mount_fixed.step). Edit it, don't rebuild it from scratch: enlarge the four mounting holes from 2.8 mm to 3.2 mm, and cut a notch into the +X edge: 10 mm wide along Y, centered on Y=0, 4 mm deep along X, through the full 3 mm plate thickness. Everything else stays exactly as is. Export the edited part.",
   specs={"edit": {"bbox": (65, 56, 8), "volume": (10987, 11209), "holes": [{"d": 3.2, "axis": "Z", "count": 4, "origin": "world", "at": MOUNT_POINTS}], "strict_holes": True}},

@@ -901,6 +901,55 @@ class AuditTests(unittest.TestCase):
                 self.assertFalse(passed, detail)
                 self.assertIn(reason, detail)
 
+    def bezel_fixture(self, radius=6, depth=2, window_y=4):
+        from build123d import Axis, Box, Cylinder, Pos, fillet
+        plate = Pos(0, 0, 1.5) * Box(120, 80, 3)
+        plate = fillet(plate.edges().filter_by(Axis.Z), radius)
+        plate -= Pos(0, 0, (depth - 1) / 2) * Box(100, 60, depth + 1)
+        plate -= Pos(0, window_y, 1.5) * Box(84, 44, 5)
+        for x in (-54, 54):
+            for y in (-34, 34):
+                plate -= Pos(x, y, 1.5) * Cylinder(2.25, 5)
+        return plate
+
+    def test_bezel_accepts_translation_and_tolerance_boundaries(self):
+        from specs2 import CASES2, bezel_profile
+
+        case = next(entry for entry in CASES2 if entry["id"] == "t7a_bezel")
+        self.assertIn(bezel_profile, case["extra"])
+        for radius, depth, offset in ((6, 2, 4), (5.75, 1.75, 3.7), (6.25, 2.25, 4.3)):
+            with self.subTest(radius=radius, depth=depth):
+                self.solid(Pos(17, -12, 5) * self.bezel_fixture(radius, depth, offset))
+                self.verdict(True, gates.assert_spec, case["specs"]["bezel"])
+                passed, detail = bezel_profile({"bezel": self.path})
+                self.assertTrue(passed, detail)
+
+    def test_bezel_rejects_wrong_corner_radius_and_shifted_window(self):
+        from specs2 import bezel_profile
+
+        for changes, message in (
+            ({"radius": 4}, "extra bezel material"), ({"radius": 8}, "missing bezel material"),
+            ({"window_y": 4.8}, "extra bezel material"),
+        ):
+            with self.subTest(changes=changes):
+                self.solid(self.bezel_fixture(**changes))
+                passed, detail = bezel_profile({"bezel": self.path})
+                self.assertFalse(passed, detail)
+                self.assertIn(message, detail)
+
+    def test_bezel_rejects_local_recess_depth_errors_between_sections(self):
+        from specs2 import bezel_profile
+
+        nominal = self.bezel_fixture()
+        spot = Pos(46, 13, 2) * Box(2, 2, 0.90)
+        for part, reason in ((nominal - spot, "missing bezel material"),
+                             (nominal + spot, "extra bezel material")):
+            with self.subTest(reason=reason):
+                self.solid(part)
+                passed, detail = bezel_profile({"bezel": self.path})
+                self.assertFalse(passed, detail)
+                self.assertIn(reason, detail)
+
     def elbow_fixture(self, inner=8, outer=10, radius=30, inlet=15, outlet=15):
         from math import sqrt
         from build123d import BuildLine, BuildPart, BuildSketch, Circle, Line, Mode, Plane, ThreePointArc, sweep

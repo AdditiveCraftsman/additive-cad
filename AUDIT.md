@@ -384,3 +384,25 @@ The comparison allows deviations within the documented surface bands and ignores
 | Original regressions | 29/29 passed before and after the change. [Before](runs/elbow-pre-regression.txt) · [After](runs/elbow-regression.txt) |
 | Adversarial suite | 99/99 passed. [Local transcript](runs/elbow-audit.txt) |
 | Reference and control deliveries | 15/15 passed. [Local grades](runs/elbow-grades.txt) |
+
+## Follow-up verification — kiosk bezel outline, window and recess
+
+**T7a, high severity, runtime-confirmed.** The previous grader accepted R4 outside corners where R6 was required, a window centred at +4.8 mm instead of +4 mm, and a 2 × 2 mm patch cut to 2.45 mm depth in the nominally 2 mm rear recess. The last defect removed 1.8 mm³ between the two section planes. The old grader also rejected the nominal plate after translation by (17, −12, 5) mm because its point probes used absolute XY coordinates. Every fixture had matching valid STEP and STL files. [Baseline grades](runs/bezel-baseline.txt) · [Fixture generator](runs/bezel-baseline.py)
+
+The revised grader compares the entire STL with minimum and maximum material envelopes relative to the plate centre and back face. It bounds the four rounded corners, offset window and rear recess, allowing for the existing hole diameter and position tolerances. It reports the volume and plate-relative bounds of excess or missing material. The original bounding-box, mounting-hole and section checks still run. [Grading tolerances](evals/README.md#kiosk-bezel-evaluation)
+
+To reproduce the focused cases from the repository root in the isolated environment, run
+
+```powershell
+.\.venv-audit\Scripts\python.exe -X utf8 -I evals/test_audit.py AuditTests.test_bezel_accepts_translation_and_tolerance_boundaries AuditTests.test_bezel_rejects_wrong_corner_radius_and_shifted_window AuditTests.test_bezel_rejects_local_recess_depth_errors_between_sections
+```
+
+The comparison accepts surfaces inside the documented tolerance bands and ignores Boolean differences of 0.00001 mm³ or less. The model checks do not measure the fit of a physical membrane overlay.
+
+| Check | Observed result |
+|---|---|
+| End-to-end replay | Nominal and translated controls passed. R4 corners, the deep spot and the shifted window failed the revised spec. [Local transcript](runs/bezel-recheck.txt) |
+| Focused regressions | 3/3 passed, covering radius and recess-depth boundaries, window offsets and both directions of local depth error. [Local transcript](runs/bezel-targeted.txt) |
+| Original regressions | 29/29 passed before and after the fix. [Before](runs/bezel-pre-regression.txt) · [After](runs/bezel-regression.txt) |
+| Adversarial suite | 102/102 passed. [Local transcript](runs/bezel-audit.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/bezel-grades.txt) |

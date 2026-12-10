@@ -30,6 +30,14 @@ vertices and 2,048 triangle centroids per mesh. This comparison can miss discrep
 
 The command exits 0 if every selected case passes, 1 if any case fails, and 2 for invalid CLI arguments.
 
+### Kiosk bezel evaluation
+
+T7a centres XY on the exported plate and measures depth from the back face. Two solids bound the
+material around the R6 corners, the centred rear recess and the window offset 4 mm toward +Y.
+The corner-radius and recess-depth allowances are ±0.25 mm. The rounded outline also allows
+0.02 mm for STL faceting. Each window and recess edge allows ±0.30 mm relative to its specified
+position. The existing checks still measure the overall size, both section spans and the four holes.
+
 ### Pipe elbow evaluation
 
 T6b uses the flat inlet as the origin and preserves the exported axis directions. It compares the STL
