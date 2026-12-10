@@ -192,13 +192,57 @@ def _bezel(p):
     inside[2] = (52, 0, z0 + 1.0)
     return probes(p, inside, outside)
 
-def elbow_probes(paths):
-    m = trimesh.load(paths["elbow"]); o = m.bounds[0]
-    # bbox min corner = (-10, -10, 0) by spec; shift to spec frame
-    sh = np.array([-10, -10, 0]) - o
-    def P(x, y, z): return (np.array([x, y, z]) - sh).tolist()
-    return probes(paths["elbow"], inside=[P(9, 0, 5), P(2.43, 0, 42.57), P(0, 9, 5), P(40, 0, 45 + 9)],
-                  outside=[P(0, 0, 5), P(8.79, 0, 36.21), P(40, 0, 45), P(30, 0, 15)])
+def elbow_profile(paths):
+    """Check the entire bore and wall of the two straight legs and quarter bend."""
+    from manifold3d import CrossSection, Error, Manifold
+    from gates import _manifold
+
+    mesh = trimesh.load_mesh(paths["elbow"])
+    if not mesh.is_volume:
+        return False, "elbow comparison needs a closed positive-volume mesh"
+
+    # Register the elbow to its flat inlet, independent of its bed position.
+    inlet_z = mesh.bounds[0, 2]
+    rim = mesh.vertices[np.abs(mesh.vertices[:, 2] - inlet_z) <= 1e-5, :2]
+    if len(rim) < 3:
+        return False, "cannot identify a flat elbow inlet"
+    center = (rim.min(axis=0) + rim.max(axis=0)) / 2
+    mesh.apply_translation([-center[0], -center[1], -inlet_z])
+    delivered = _manifold(mesh)
+    if delivered.status() != Error.NoError or delivered.is_empty():
+        return False, f"cannot compare elbow solid: {delivered.status()}"
+
+    def shell(inner_radius, outer_radius, outlet_length):
+        sides = 128
+        ring = CrossSection.circle(outer_radius, sides) - CrossSection.circle(inner_radius, sides)
+        inlet = ring.extrude(15)
+        bend = ring.translate((30, 0)).revolve(256, 90)
+        bend = bend.rotate((90, 0, 180)).translate((30, 0, 15))
+        outlet = ring.extrude(outlet_length).rotate((0, 90, 0)).translate((30, 0, 45))
+        return inlet + bend + outlet
+
+    # The end-section diameter tolerance is 0.60 mm. Allow another 0.02
+    # mm radially for curved surfaces represented by mesh chords.
+    band = 0.30 + 0.02
+    required = shell(8 + band, 10 - band, 15 - 0.30)
+    permitted = shell(8 - band, 10 + band, 15 + 0.30)
+    if any(solid.status() != Error.NoError or solid.is_empty() for solid in (required, permitted)):
+        return False, "could not construct the elbow comparison envelopes"
+    differences = (
+        ("missing elbow wall material", required - delivered),
+        ("extra material in the bore or outside the elbow", delivered - permitted),
+    )
+    problems = []
+    for label, region in differences:
+        if region.status() != Error.NoError:
+            return False, "elbow solid comparison failed"
+        if region.volume() > 1e-5:
+            bounds = [round(value, 3) for value in region.bounding_box()]
+            problems.append(f"{label}: {region.volume():.4g} mm³, inlet-relative bounds {bounds}")
+    if problems:
+        return False, " | ".join(problems)
+    return True, "open bore and wall along both straight legs and the 30 mm radius bend"
+
 
 def funnel_profile(paths):
     """Check the whole T6a passage and its outer wall against a straight taper."""
@@ -284,9 +328,9 @@ CASES2 = [
   specs={"funnel": {}}, extra=[funnel_profile]),
  dict(id="t6b_elbow", tier=6, files=["elbow"],
   prompt="A 90 degree pipe elbow, 20 mm outside diameter and 16 mm inside diameter. Centerline path in the XZ plane: start at the origin going straight up +Z for 15 mm, then bend toward +X with a 30 mm centerline bend radius, then go straight along +X for 15 mm. Hollow all the way through. Print as one part.",
-  specs={"elbow": {"bbox": (55, 20, 55), "tol": 0.8, "volume": (8200, 9200),
+  specs={"elbow": {"bbox": (55, 20, 55), "tol": 0.8,
          "sections": [{"axis": "Z", "at": 2.0, "extent": (20, 20), "inner": (16, 16), "tol": 0.6}, {"axis": "X", "at": 53.0, "extent": (20, 20), "inner": (16, 16), "tol": 0.6}]}},
-  extra=[elbow_probes]),
+  extra=[elbow_profile]),
  dict(id="t7a_bezel", tier=7, files=["bezel"],
   prompt="Replacement kiosk panel bezel, from my caliper notes. Flat plate 120 x 80 x 3 mm, outside corners rounded R6. Front face up, back face on the bed. A rectangular window 84 x 44 mm through the plate, centered left-to-right and sitting 4 mm toward the top (+Y) of plate center. On the back face a 100 x 60 mm recess, centered, 2 mm deep, for a membrane overlay (the window opens into this recess). Four M4 clearance holes, 4.5 mm, centered 6 mm in from each edge (so at plus/minus 54 mm and plus/minus 34 mm from center).",
   specs={"bezel": {"bbox": (120, 80, 3),

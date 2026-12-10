@@ -901,6 +901,59 @@ class AuditTests(unittest.TestCase):
                 self.assertFalse(passed, detail)
                 self.assertIn(reason, detail)
 
+    def elbow_fixture(self, inner=8, outer=10, radius=30, inlet=15, outlet=15):
+        from math import sqrt
+        from build123d import BuildLine, BuildPart, BuildSketch, Circle, Line, Mode, Plane, ThreePointArc, sweep
+
+        with BuildLine() as path:
+            Line((0, 0, 0), (0, 0, inlet))
+            ThreePointArc((0, 0, inlet), (radius * (1 - 1 / sqrt(2)), 0, inlet + radius / sqrt(2)),
+                          (radius, 0, inlet + radius))
+            Line((radius, 0, inlet + radius), (radius + outlet, 0, inlet + radius))
+        with BuildPart() as part:
+            with BuildSketch(Plane.XY):
+                Circle(outer)
+                Circle(inner, mode=Mode.SUBTRACT)
+            sweep(path=path.wire())
+        return part.part
+
+    def test_elbow_profile_accepts_translated_and_in_tolerance_parts(self):
+        from specs2 import CASES2, elbow_profile
+
+        case = next(entry for entry in CASES2 if entry["id"] == "t6b_elbow")
+        self.assertIn(elbow_profile, case["extra"])
+        for inner, outer in ((8, 10), (7.85, 10.15), (8.15, 9.85)):
+            with self.subTest(inner=inner, outer=outer):
+                self.solid(Pos(19, -7, 4) * self.elbow_fixture(inner=inner, outer=outer))
+                self.verdict(True, gates.assert_spec, case["specs"]["elbow"])
+                passed, detail = elbow_profile({"elbow": self.path})
+                self.assertTrue(passed, detail)
+
+    def test_elbow_profile_rejects_local_obstruction_and_wall_loss(self):
+        from specs2 import elbow_profile
+
+        part = self.elbow_fixture()
+        diaphragm = Pos(4.019237886, 0, 30) * Rot(Y=30) * Cylinder(8.7, 0.55)
+        recess = Pos(4.019237886, 10, 30) * Box(2, 1.6, 2)
+        for mutant, reason in (
+            (part + diaphragm, "extra material in the bore"),
+            (part - recess, "missing elbow wall material"),
+        ):
+            with self.subTest(reason=reason):
+                self.solid(mutant)
+                passed, detail = elbow_profile({"elbow": self.path})
+                self.assertFalse(passed, detail)
+                self.assertIn(reason, detail)
+
+    def test_elbow_profile_rejects_wrong_bend_with_matching_mouths(self):
+        from specs2 import elbow_profile
+
+        # Both mouth centres and end directions match the requested elbow.
+        self.solid(self.elbow_fixture(radius=27, inlet=18, outlet=18))
+        passed, detail = elbow_profile({"elbow": self.path})
+        self.assertFalse(passed, detail)
+        self.assertIn("missing elbow wall material", detail)
+
     def funnel_fixture(self, wall=2, bottom=5, top=20, height=30):
         from build123d import Align, Cone
         from math import hypot

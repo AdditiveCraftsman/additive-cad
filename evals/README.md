@@ -30,6 +30,14 @@ vertices and 2,048 triangle centroids per mesh. This comparison can miss discrep
 
 The command exits 0 if every selected case passes, 1 if any case fails, and 2 for invalid CLI arguments.
 
+### Pipe elbow evaluation
+
+T6b uses the flat inlet as the origin and preserves the exported axis directions. It compares the STL
+to minimum and maximum annular solids along the two 15 mm legs and the 90° bend of 30 mm centreline radius.
+The existing ±0.60 mm end-section diameter tolerance supplies the ±0.30 mm radial allowance. The
+whole-solid comparison adds 0.02 mm radially for mesh faceting and allows ±0.30 mm axially at the outlet.
+The bounding box and both end sections are also checked.
+
 ### Funnel evaluation
 
 T6a fits a straight bore taper from radial measurements taken 1 mm inboard of each lip.

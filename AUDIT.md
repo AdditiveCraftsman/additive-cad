@@ -362,3 +362,25 @@ The fitted inner and outer surfaces have their own tolerance bands. A local depa
 | Original regression suite | 29/29 passed. [Local transcript](runs/funnel-regression.txt) |
 | Adversarial suite | 96/96 passed. [Local transcript](runs/funnel-audit.txt) |
 | Reference and control deliveries | 15/15 passed. [Local grades](runs/funnel-grades.txt) |
+
+## Follow-up verification — pipe-elbow bore and wall
+
+**T6b, high severity, runtime-confirmed.** At the 30° station of the bend, the previous grader accepted a solid diaphragm 0.55 mm thick across the Ø16 mm bore and a separate exterior recess removing 3.133 mm³ of wall. Both paired exports passed STEP/STL validation, end sections, volume and point probes. The diaphragm added 110.603 mm³. An independent control with a Ø20.30 mm outside and Ø15.70 mm inside passed both diameter checks but failed the 8,200–9,200 mm³ volume rule at 10,024 mm³. The prompt specifies the diameters and path without a volume requirement. [Baseline replay](runs/elbow-baseline.txt) · [Fixture generator](runs/elbow-baseline.py) · [Volume-rule false rejection](runs/elbow-baseline-dimensions.txt)
+
+The revised grader registers the STL at the flat inlet and compares it with two annular solids covering the straight legs and quarter-circle bend. Missing required material and material intruding into the bore or extending past the outer wall are reported separately with volume and bounds. The existing bounding box and end sections remain active. The whole-solid check replaces the sparse probes and the conflicting volume rule. [Grading tolerances](evals/README.md#pipe-elbow-evaluation) · [Manifold cross-sections](https://manifoldcad.org/docs/html/classmanifold_1_1_cross_section.html)
+
+For a focused reproduction, run the three elbow methods in the isolated interpreter from the repository root.
+
+```powershell
+.\.venv-audit\Scripts\python.exe -X utf8 -I evals/test_audit.py AuditTests.test_elbow_profile_accepts_translated_and_in_tolerance_parts AuditTests.test_elbow_profile_rejects_local_obstruction_and_wall_loss AuditTests.test_elbow_profile_rejects_wrong_bend_with_matching_mouths
+```
+
+The comparison allows deviations within the documented surface bands and ignores Boolean differences of 0.00001 mm³ or less. It checks exported geometry. Actual flow and leak-tightness require physical measurements.
+
+| Check | Observed result |
+|---|---|
+| End-to-end replay | Nominal and in-tolerance pairs passed. Both defective pairs remained valid deliveries and failed the geometry spec. [Replay transcript](runs/elbow-recheck.txt) |
+| Focused elbow regressions | 3/3 passed, including a wrong bend radius with matching mouth positions and directions. [Local transcript](runs/elbow-targeted.txt) |
+| Original regressions | 29/29 passed before and after the change. [Before](runs/elbow-pre-regression.txt) · [After](runs/elbow-regression.txt) |
+| Adversarial suite | 99/99 passed. [Local transcript](runs/elbow-audit.txt) |
+| Reference and control deliveries | 15/15 passed. [Local grades](runs/elbow-grades.txt) |
