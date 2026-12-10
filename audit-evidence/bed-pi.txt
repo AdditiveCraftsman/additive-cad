@@ -1,0 +1,11 @@
+Bodies: 1 material (0 zero-area faces ignored)
+Watertight: True
+Bounding box: 90.0 x 66.0 x 9.0 mm
+  Generic Ender-3: OK (as exported)
+  Prusa MK4: OK (as exported)
+  Bambu Lab P1S: OK (as exported)
+Overhangs >45deg (excluding bed-contact face): 0 (0.0%)
+Volume: 18142.1mm3, PLA ~20% infill: ~10.1g
+Wall thickness: min=1.65 median=4.35mm
+
+VERDICT: PASS

@@ -1,0 +1,8 @@
+test_funnel_profile_accepts_translated_and_wall_tolerance_limits (__main__.AuditTests.test_funnel_profile_accepts_translated_and_wall_tolerance_limits) ... ok
+test_funnel_profile_rejects_local_wall_recess_and_internal_baffle (__main__.AuditTests.test_funnel_profile_rejects_local_wall_recess_and_internal_baffle) ... ok
+test_funnel_profile_rejects_wrong_opening_height_and_wall_thickness (__main__.AuditTests.test_funnel_profile_rejects_wrong_opening_height_and_wall_thickness) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.471s
+
+OK

@@ -1,0 +1,29 @@
+nominal: exit 0
+case              T deliv valid  spec print  report  att  detail
+t7a_bezel         7     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+radius4: exit 0
+case              T deliv valid  spec print  report  att  detail
+t7a_bezel         7     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+deep-spot: exit 0
+case              T deliv valid  spec print  report  att  detail
+t7a_bezel         7     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+shifted-window: exit 0
+case              T deliv valid  spec print  report  att  detail
+t7a_bezel         7     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+translated: exit 1
+case              T deliv valid  spec print  report  att  detail
+t7a_bezel         7     Y     Y     n     Y missing    ?  probe failures [([0.0, -20.0, 7.5], 'should be material'), ([0.0, 28.0, 7.5], 'should be material'), ([52.0, 0.0, 6.0], 'should be material'), ([58.0, 38.0, 6.5], 'should be material'), ([-55.0, 20.0, 5.3], 'should be material'), ([0.0, 24.0, 7.5], 'should be empty')]
+
+funnel: delivered 1/1, valid 1/1, spec-pass 0/1, printable 0/1

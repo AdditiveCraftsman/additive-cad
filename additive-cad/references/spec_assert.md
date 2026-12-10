@@ -8,6 +8,8 @@ missing, the wrong size, or in the wrong place. `assert_spec` (in `scripts/gates
 exported STL. Never derive the spec from the model's own output, or the check only confirms
 what was built. A FAIL blocks delivery, like the body-count gate.
 
+Unknown fields, malformed coordinates and invalid tolerances fail the spec before geometry grading.
+
 ## Usage
 
 ```python
@@ -21,7 +23,7 @@ ok = assert_spec("pi_mount.stl", {
     "holes": [
         {"d": 2.8, "axis": "Z", "count": 4, "at": P},                 # through holes
         {"d": 3.2, "axis": "X", "through": False, "depth": 4,         # blind hole, 4 deep
-         "at": [(-4, -2)], "origin": "bbox_min"},                     # positions from bbox min
+         "at": [(4, 2)], "origin": "bbox_min"},                     # positions from bbox min
     ],
     "strict_holes": True,                             # reject unlisted circular through-holes on X, Y and Z
 })
@@ -40,6 +42,7 @@ ok = assert_spec("pi_mount.stl", {
   opening type may be either. Existing specs that used `False` as a wildcard need this substitution.
 - `open: "+"` or `"-"` requires a single opening on the specified side. Omitting `through` defaults to
   a through-hole unless `open` is set.
+- There is no fixed minimum bore diameter. Detection depends on exported polygon detail, five-decimal-place slice endpoint matching, circularity and axial sampling (24–160 planes). A very shallow pocket can lie between planes.
 - Depth is estimated from sampled axial sections. Ray intersections separate blocked spans between samples.
   Opening checks use axis-aligned rays and a local end window of 1 mm or one slice interval, whichever
   is larger. Closely spaced cavity walls and complex transitions can require a separate cross-section check.

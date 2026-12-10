@@ -38,23 +38,20 @@ Design functional 3D-printable parts from natural language descriptions. Generat
 
 Axes: STL/world X right, Y away (plan view "top" = +Y), Z up; "toward the top" on a flat plate = +Y.
 
-Run once per session. Check first with a quick import test.
+Create a dedicated environment from the repository root. Use its interpreter for every CAD command.
+On Windows replace `.venv-cad/bin/python` with `.venv-cad/Scripts/python.exe`.
 
-```python
-try:
-    from build123d import *
-    import trimesh
-except ImportError:
-    import subprocess
-    subprocess.run(["pip", "install", "build123d>=0.11,<0.14", "trimesh>=4.12,<6", "numpy-stl",
-                    "manifold3d", "fast-simplification", "embreex", "rtree",
-                    "matplotlib", "--break-system-packages", "-q"])
+```sh
+python -m venv .venv-cad
+.venv-cad/bin/python -m pip install -r additive-cad/requirements.txt
+.venv-cad/bin/python -m pip check
 ```
 
-**Running locally (Claude Code on your own PC):**
-- Make a dedicated venv (`python -m venv .venv-cad`) and install the packages above into it; don't
-  use the global Python. A venv stores its own path: if you move it, recreate it.
-- Everything here works unchanged on build123d 0.11 through 0.13.
+For an installed skill, use the requirements file inside that skill directory. Continue to modelling
+only after both pip commands succeed. The ray checks use trimesh's rtree backend or an installed embreex backend.
+
+**Running locally**
+
 - **Name clash:** run scripts with `python -I` so a stray file in the script's folder (e.g. a scratch
   `bisect.py`) cannot replace a standard-library module.
 - **Paths:** code below uses `/mnt/skills/user/additive-cad` (where claude.ai installs skills). In
@@ -67,7 +64,7 @@ except ImportError:
 
 ## 2. build123d API Reference (v0.11-0.13)
 
-Tested range: build123d 0.11-0.13, trimesh 4.12-5.1. Note: `add()` is deprecated in favor of `insert()` (0.12+); `Helix` must be created outside `BuildPart` (0.12+).
+For tested build123d and trimesh version pairs, see the software closeout in AUDIT.md in the source repository. Note: `add()` is deprecated in favor of `insert()` (0.12+); `Helix` must be created outside `BuildPart` (0.12+).
 
 ### Critical Gotchas — Read Before Every Build
 
@@ -189,7 +186,7 @@ extrude(amount=-0.5)  # deboss
 ```python
 export_stl(part, path)
 export_step(part, path)
-export_gltf(part, path)           # for 3D preview
+export_gltf(part, path, binary=True)  # binary GLB; use a .glb filename
 export_brep(part, path)
 # Class-based (0.11):
 ExportSVG().add_shape(part).write(path)    # 2D projection (add_shape returns None — chain won't work, call separately)
@@ -338,7 +335,7 @@ Checks, in order: (1) material body count, hard gate; (2) watertight, hard gate;
 (3) bed fit in the exported build orientation with an optional quarter-turn about Z (see `references/hardware.md`);
 (4) overhangs >45 deg, excluding the
 bed-contact face; (5) volume and PLA filament estimate; (6) sampled wall thickness (advisory;
-meaningless for solid blocks).
+an area-weighted sample of up to 200 inward rays, using only the first exit per ray). Overhang percentage is measured by surface area. Printer configuration errors fail the fit check.
 
 For multi-body parts (a lid + box exported together), pass `expect_bodies=2` etc.
 Never disable the check — adjust the expectation.
@@ -360,11 +357,9 @@ def render_preview(stl_path, png_path, title=None):
     fig = plt.figure(figsize=(10,8))
     ax = fig.add_subplot(111, projection='3d')
     tris = mesh.triangles
-    if len(tris)>5000:
-        tris = tris[np.random.choice(len(tris),5000,replace=False)]
     ax.add_collection3d(Poly3DCollection(tris, alpha=0.7,
         facecolor='steelblue', edgecolor='#444', linewidth=0.05))
-    c, s = mesh.centroid, max(mesh.extents)*0.6
+    c, s = mesh.bounds.mean(axis=0), max(mesh.extents)*0.6
     ax.set_xlim(c[0]-s,c[0]+s); ax.set_ylim(c[1]-s,c[1]+s); ax.set_zlim(c[2]-s,c[2]+s)
     ax.set_xlabel('X'); ax.set_ylabel('Y'); ax.set_zlabel('Z')
     ax.view_init(30,45)
@@ -382,41 +377,9 @@ model never appears and **no error is thrown**. This cost real debugging time be
 cause was found. Separately, `build123d.export_gltf()` produces degenerate near-empty GLB
 files (~241 bytes) on some parts — a second, independent reason to avoid the GLB path.
 
-**Use raw `THREE.BufferGeometry`** — decode indexed vertex/face data from base64, no
-GLTF/GLB pipeline at all:
-
-```python
-import trimesh, fast_simplification, numpy as np, base64
-
-def mesh_to_indexed_b64(stl_path, target_reduction=0.95, agg=10):
-    mesh = trimesh.load(stl_path)
-    if len(mesh.faces) > 1000:
-        v, f = fast_simplification.simplify(
-            mesh.vertices.astype(np.float32), mesh.faces.astype(np.int32),
-            target_reduction=target_reduction, agg=agg)
-        mesh = trimesh.Trimesh(vertices=v, faces=f)
-
-    verts = mesh.vertices.astype(np.float32)
-    faces = mesh.faces.astype(np.uint16 if mesh.faces.max() < 65536 else np.uint32)
-    return {
-        "v":  base64.b64encode(verts.tobytes()).decode(),
-        "f":  base64.b64encode(faces.tobytes()).decode(),
-        "ft": "u16" if faces.dtype == np.uint16 else "u32",
-    }
-```
-
-**Key constraints:**
-- Indexed geometry (`setIndex()`) is ~5–6x smaller than flat per-face vertices.
-  Measured: 685KB flat vs 114KB indexed on the same part. Always index.
-- Always call `geo.computeVertexNormals()` after setting position, or the model
-  renders solid black.
-- `fast_simplification` floors around 20–25% of original face count on fillet-heavy
-  meshes regardless of `target_reduction`. Expected — don't loop trying to force lower.
-- Max total embedding: ~200KB base64 across all parts in one viewer.
-- THREE.OrbitControls NOT available in r128 — use manual mouse/touch orbit.
-- THREE.CapsuleGeometry NOT available (r142+) — use Cylinder+Sphere.
-- Touch events required for the mobile Claude app.
-- Multi-part: keyed `MESHES` object + `useState` active key + tab buttons.
+Use raw indexed geometry from the encoder in `references/viewer_template.md`. It preserves every triangle
+and connected component. Show the PNG and provide the STL for inspection when the complete mesh exceeds
+the viewer's embedding budget.
 
 ---
 

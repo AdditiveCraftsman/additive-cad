@@ -13,13 +13,29 @@ def load_printers():
     <skill>/printers.json (yours, git-ignored), <skill>/printers.example.json."""
     import json, os
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for p in (os.environ.get("ADDITIVE_CAD_PRINTERS"), os.path.join(here, "printers.json"),
-              os.path.join(here, "printers.example.json")):
-        if p and os.path.exists(p):
-            with open(p, encoding="utf-8") as stream:
-                d = json.load(stream)
-            return {k: tuple(v) for k, v in d.items() if not k.startswith("_")}
-    return {"Generic 220 bed": (220, 220, 250)}
+    override = os.environ.get("ADDITIVE_CAD_PRINTERS")
+    paths = [override] if override else [os.path.join(here, name) for name in
+                                         ("printers.json", "printers.example.json")]
+    for path in paths:
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8-sig") as stream:
+            data = json.load(stream)
+        if not isinstance(data, dict):
+            raise ValueError(f"{path}: expected a mapping of printer names to XYZ dimensions")
+        printers = {}
+        for name, dims in data.items():
+            if name.startswith("_"):
+                continue
+            if (not name.strip() or not isinstance(dims, list) or len(dims) != 3
+                    or any(type(x) not in (int, float) or not np.isfinite(x) or x <= 0 for x in dims)):
+                raise ValueError(f"{path}: invalid build volume for {name!r}")
+            printers[name] = tuple(dims)
+        if not printers:
+            raise ValueError(f"{path}: no printer profiles")
+        print(f"Printer profiles: {path}")
+        return printers
+    raise FileNotFoundError(f"no printer configuration at {', '.join(paths)}")
 
 
 def _manifold(mesh):
@@ -128,7 +144,12 @@ def analyze_printability(stl_path, expect_bodies=1):
     print(f"Bounding box: {ext[0]:.1f} x {ext[1]:.1f} x {ext[2]:.1f} mm")
     width, depth, height = ext
     fits_any = False
-    for name, (bed_x, bed_y, bed_z) in load_printers().items():
+    try:
+        printers = load_printers()
+    except (OSError, ValueError) as error:
+        print(f"  *** FAIL: printer configuration: {error} ***")
+        return False
+    for name, (bed_x, bed_y, bed_z) in printers.items():
         if height > bed_z:
             print(f"  {name}: TOO TALL ({height:.6g} mm > {bed_z:.6g} mm of build Z)")
         elif width <= bed_x and depth <= bed_y:
@@ -146,10 +167,10 @@ def analyze_printability(stl_path, expect_bodies=1):
     # --- CHECK 4: overhangs -------------------------------------------------
     # Faces lying flat on the bed (lowest ~0.1 mm) are bed contact, not overhangs.
     down = mesh.face_normals[:,2] < -np.cos(np.radians(45))
-    on_bed = mesh.triangles_center[:,2] < mesh.bounds[0][2] + 0.1
-    severe = np.sum(down & ~on_bed)
-    pct = 100*severe/len(mesh.faces)
-    print(f"Overhangs >45deg (excluding bed-contact face): {severe} ({pct:.1f}%)")
+    on_bed = mesh.triangles[:, :, 2].max(axis=1) <= mesh.bounds[0, 2] + 0.1
+    severe_area = float(mesh.area_faces[down & ~on_bed].sum())
+    pct = 100 * severe_area / mesh.area
+    print(f"Overhangs >45deg above bed: {severe_area:.2f} mm² ({pct:.1f}% of total surface area)")
     if pct > 15:
         print("  warn: consider supports or reorienting")
 
@@ -159,18 +180,26 @@ def analyze_printability(stl_path, expect_bodies=1):
 
     # --- CHECK 6: wall thickness -------------------------------------------
     n = min(200, len(mesh.faces))
-    idx = np.random.default_rng(0).choice(len(mesh.faces), n, replace=False)
-    o, d = mesh.triangles_center[idx], -mesh.face_normals[idx]
+    o, idx = trimesh.sample.sample_surface(mesh, n, seed=0)
+    d = -mesh.face_normals[idx]
     try:
-        hl, hr, _ = mesh.ray.intersects_location(o+d*0.01, d)
-        if len(hl)>0:
-            dists = np.linalg.norm(hl - o[hr], axis=1)
-            print(f"Wall thickness: min={np.min(dists):.2f} median={np.median(dists):.2f}mm")
+        locations, rays, triangles = mesh.ray.intersects_location(o, d)
+        # At a material exit the oriented surface normal points along the ray.
+        # Filtering the originating face also avoids a zero-thickness self-hit.
+        outgoing = np.einsum("ij,ij->i", mesh.face_normals[triangles], d[rays]) > 0
+        distances = np.full(n, np.inf)
+        np.minimum.at(distances, rays[outgoing],
+                      np.linalg.norm(np.asarray(locations).reshape(-1, 3)[outgoing] - o[rays[outgoing]], axis=1))
+        dists = distances[np.isfinite(distances)]
+        if len(dists):
+            print(f"Wall thickness: {len(dists)}/{n} first-exit samples, min={np.min(dists):.2f} median={np.median(dists):.2f}mm")
             thin = np.sum(dists < 0.8)
             if thin:
                 print(f"  warn: {thin} samples < 0.8mm (2-line min for 0.4mm nozzle)")
-    except Exception:
-        print("Wall thickness: skipped (ray engine unavailable)")
+        else:
+            print("Wall thickness: no exit surface found in sampled rays")
+    except Exception as error:
+        print(f"Wall thickness: unavailable ({error})")
 
     print(f"\nVERDICT: {'PASS' if ok else 'FAIL — DO NOT DELIVER'}")
     return ok
@@ -227,10 +256,11 @@ def _slice_holes(m, axis, max_step=0.25):
             # a void = loop nested inside an odd number of other loops
             depth = sum(1 for j, (A2, _, _, l2) in enumerate(info)
                         if j != i and A2 > A and MplPath(l2).contains_point(c))
-            if depth % 2 == 0 or A < 0.2 or 4 * np.pi * A / P**2 < 0.9: continue
+            if depth % 2 == 0 or P <= 0 or 4 * np.pi * A / P**2 < 0.9: continue
             d = 2 * np.sqrt(A / np.pi)
             for k in clusters:
-                if np.linalg.norm(k["c"] - c) < 0.3 and abs(k["d"] - d) < 0.15:
+                scale = min(1.0, d, k["d"])
+                if np.linalg.norm(k["c"] - c) < 0.3 * scale and abs(k["d"] - d) < 0.15 * scale:
                     k["levels"].append(z); break
             else:
                 clusters.append({"c": c, "d": d, "levels": [z]})
@@ -248,6 +278,8 @@ def _slice_holes(m, axis, max_step=0.25):
         except Exception as error:
             raise RuntimeError(f"cannot classify {axis} hole openings: {error}") from error
 
+        # Some ray backends return shape (0,) when all rays miss the mesh.
+        locations = np.asarray(locations).reshape(-1, 3)
         center_hits = np.sort(locations[rays == 0, a])
         # Bridge one missed outline when the center ray is clear. Longer
         # gaps may be cavities or changes in diameter. A ray hit splits
@@ -463,6 +495,86 @@ def _check_holes(mesh, requirements, strict, report):
             report(not extra, f"no unlisted through-holes on {axis}" + (f": {extra}" if extra else ""))
 
 
+def _validate_spec(spec):
+    """Validate the public geometry checks before allowing a passing verdict."""
+    def fields(obj, names):
+        if not isinstance(obj, dict):
+            raise ValueError("requirements must be mappings")
+        unknown = set(obj).difference(names.split())
+        if unknown:
+            raise ValueError(f"unknown requirement fields {sorted(map(str, unknown))}")
+
+    def number(value, label, lower=None):
+        from numbers import Real
+        if isinstance(value, bool) or not isinstance(value, Real) or not np.isfinite(value):
+            raise ValueError(f"{label} requires a finite number")
+        if lower is not None and value < lower:
+            raise ValueError(f"{label} must be at least {lower}")
+        return value
+
+    def vector(value, length, label, lower=None):
+        if not isinstance(value, (list, tuple, np.ndarray)) or np.shape(value) != (length,):
+            raise ValueError(f"{label} needs {length} coordinates")
+        return [number(v, label, lower) for v in value]
+
+    def integer(obj, key, lower):
+        from numbers import Integral
+        if key in obj and (isinstance(obj[key], bool) or not isinstance(obj[key], Integral) or obj[key] < lower):
+            raise ValueError(f"{key} requires an integer of at least {lower}")
+
+    def boolean(obj, key):
+        if key in obj and type(obj[key]) is not bool:
+            raise ValueError(f"{key} requires a boolean")
+
+    fields(spec, "bbox tol bodies volume watertight holes strict_holes min_gap sections")
+    integer(spec, "bodies", 1)
+    boolean(spec, "watertight")
+    boolean(spec, "strict_holes")
+    number(spec.get("tol", 0.3), "tol", 0)
+    if "bbox" in spec:
+        vector(spec["bbox"], 3, "bbox", 0)
+    for key in ("min_gap", "volume"):
+        if key in spec:
+            low, high = vector(spec[key], 2, key, 0)
+            if low > high:
+                raise ValueError(f"{key} minimum exceeds maximum")
+    for key in ("holes", "sections"):
+        entries = spec.get(key, [])
+        if not isinstance(entries, (list, tuple)):
+            raise ValueError(f"{key} requires a sequence")
+        for entry in entries:
+            if key == "holes":
+                fields(entry, "d count axis tol through open depth at pos_tol origin")
+                if number(entry.get("d"), "hole diameter") <= 0:
+                    raise ValueError("hole diameter must be positive")
+                integer(entry, "count", 0)
+                if entry.get("through") is not None:
+                    boolean(entry, "through")
+                if "open" in entry and (entry["open"] not in ("+", "-") or entry.get("through") is True):
+                    raise ValueError("invalid blind-hole opening requirement")
+                if entry.get("origin", "world") not in ("world", "bbox_center", "bbox_min"):
+                    raise ValueError("invalid hole coordinate origin")
+                if "depth" in entry and number(entry["depth"], "depth") <= 0:
+                    raise ValueError("hole depth must be positive")
+                number(entry.get("pos_tol", 0.3), "pos_tol", 0)
+                if not isinstance(entry.get("at", []), (list, tuple, np.ndarray)):
+                    raise ValueError("hole positions require a sequence of XY pairs")
+                for position in entry.get("at", []):
+                    vector(position, 2, "hole position")
+            else:
+                fields(entry, "axis at extent inner tol rel")
+                boolean(entry, "rel")
+                number(entry.get("at"), "section position")
+                if not {"extent", "inner"}.intersection(entry):
+                    raise ValueError("section needs an extent or inner size")
+                for dim in ("extent", "inner"):
+                    if dim in entry:
+                        vector(entry[dim], 2, dim, 0)
+            if entry.get("axis", "Z") not in ("X", "Y", "Z"):
+                raise ValueError("invalid section or hole axis")
+            number(entry.get("tol", 0), "tol", 0)
+
+
 def assert_spec(path, spec):
     """Check an exported STL against the requested spec. Returns True only if every line passes.
     spec keys (all optional):
@@ -483,6 +595,12 @@ def assert_spec(path, spec):
          extent = outer outline; inner = largest void (cavity, window, bore, recess). Use for lips,
          pockets, rectangular/odd features that the circular-hole detector ignores.
     """
+    try:
+        _validate_spec(spec)
+    except (ValueError, TypeError, OverflowError) as error:
+        print(f"FAIL  invalid specification: {error}")
+        print("SPEC FAIL")
+        return False
     m = trimesh.load(path, force="mesh")
     ok, lines = True, []
     def rep(good, msg):

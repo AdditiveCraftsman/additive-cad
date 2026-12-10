@@ -1,0 +1,8 @@
+test_pi_standoff_grader_accepts_nominal_and_in_tolerance_posts (__main__.AuditTests.test_pi_standoff_grader_accepts_nominal_and_in_tolerance_posts) ... ok
+test_pi_standoff_grader_rejects_individual_short_and_wrong_diameter_posts (__main__.AuditTests.test_pi_standoff_grader_rejects_individual_short_and_wrong_diameter_posts) ... ok
+test_pi_standoff_grader_rejects_material_between_posts (__main__.AuditTests.test_pi_standoff_grader_rejects_material_between_posts) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 6.591s
+
+OK

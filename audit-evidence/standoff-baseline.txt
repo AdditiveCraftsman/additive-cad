@@ -1,0 +1,26 @@
+PASS  bbox [70.0, 60.0, 8.0] vs [70.0, 60.0, 8.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  no unlisted through-holes on X
+PASS  no unlisted through-holes on Y
+PASS  holes d=2.7 axis Z: found 4 expected 4
+PASS  holes d=2.7 axis Z at (29, 24.5) (bbox_center) -> [29.0, 24.5] (world), d=2.70, depth=7.00
+PASS  holes d=2.7 axis Z at (-29, 24.5) (bbox_center) -> [-29.0, 24.5] (world), d=2.70, depth=6.00
+PASS  holes d=2.7 axis Z at (29, -24.5) (bbox_center) -> [29.0, -24.5] (world), d=2.70, depth=7.00
+PASS  holes d=2.7 axis Z at (-29, -24.5) (bbox_center) -> [-29.0, -24.5] (world), d=2.70, depth=8.00
+PASS  no unlisted through-holes on Z
+SPEC PASS
+short-posts True
+PASS  bbox [70.0, 60.0, 8.0] vs [70.0, 60.0, 8.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  no unlisted through-holes on X
+PASS  no unlisted through-holes on Y
+PASS  holes d=2.7 axis Z: found 4 expected 4
+PASS  holes d=2.7 axis Z at (29, 24.5) (bbox_center) -> [29.0, 24.5] (world), d=2.70, depth=8.00
+PASS  holes d=2.7 axis Z at (-29, 24.5) (bbox_center) -> [-29.0, 24.5] (world), d=2.70, depth=8.00
+PASS  holes d=2.7 axis Z at (29, -24.5) (bbox_center) -> [29.0, -24.5] (world), d=2.70, depth=8.00
+PASS  holes d=2.7 axis Z at (-29, -24.5) (bbox_center) -> [-29.0, -24.5] (world), d=2.70, depth=8.00
+PASS  no unlisted through-holes on Z
+SPEC PASS
+narrow-post True

@@ -5,7 +5,7 @@ Not part of the skill on purpose: generating agents must never see the specs.
 ## Files
 - `specs.py`   hidden specs, tiers 0-3. `specs2.py` tiers 4-7 (thread pair, print-in-place hinge, funnel, elbow, bezel, STEP edit). One entry per case: prompt + spec (+ optional extra checks).
 - `grade.py`   independent grader for all tiers. `python grade.py <run_dir> [case_id ...]`; files run_dir/<case_id>/<case_id>.stl|.step (multi-part cases: <case_id>_<part>.stl) + report.json.
-- `make_truth.py` reference solutions for tiers 4-7. Run it and grade the output FIRST: a spec that rejects a known-good part is a spec bug (this caught 5 bad specs/probes and a nut-thread defect).
+- `make_truth.py` reference solutions for all 15 cases. Run it and grade the output FIRST: a spec that rejects a known-good part is a spec bug (this caught 5 bad specs/probes and a nut-thread defect).
 - `regress.py` library-drift regression: extracts the skill's code blocks and runs them. `python -I regress.py <outdir>` (exit code 1 on any failure).
 
 ## Run the ladder
@@ -84,6 +84,24 @@ clearance at rest and throughout the qualifying sweep. Between poses, it bounds 
 clearance from the rotation angle and the moving part's radius. An interval that still cannot be verified at
 0.05° resolution fails. The evaluation applies to the exported geometry. It does not measure printed motion,
 fusing, compliance, or the effect of loads.
+
+## Local software qualification
+
+Generate all controls with the isolated interpreter, then grade the same directory. The table includes report metadata separately. Geometry-only reference deliveries have no agent attempt history.
+
+```sh
+python -X utf8 -I evals/make_truth.py runs/reference
+python -X utf8 -I evals/grade.py runs/reference
+python -X utf8 -I evals/regress.py runs/regression
+python -X utf8 -I evals/test_audit.py
+```
+
+For a local browser smoke test, install the test-only packages in a disposable directory and use an installed Microsoft Edge browser. The checker bundles the JSX from the shipped reference, verifies non-background model pixels, rotates the model and switches between two asymmetric parts.
+
+```sh
+npm install --prefix runs/viewer-check --no-audit --no-fund react@18 react-dom@18 three@0.128.0 esbuild playwright-core
+node evals/check_viewer.cjs runs/viewer-check
+```
 
 ## When to re-run
 After any skill edit, and after a build123d / trimesh version bump (run regress.py in a venv per version).

@@ -29,13 +29,21 @@ def _number(value, field, *, allow_zero=False):
 
 def _rows(path):
     out = []
+    setup = {}
     with open(path, encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         for row in reader:
             if not row or not any(cell.strip() for cell in row):
                 continue
             kind = row[0].strip()
-            if kind.startswith("#") or kind == "kind":
+            if kind.startswith("#"):
+                key = kind[1:].strip().rstrip(":").lower()
+                if key in ("printer", "material", "nozzle/layer"):
+                    value = " ".join(cell.strip() for cell in row[1:] if cell.strip())
+                    if value:
+                        setup[key] = value
+                continue
+            if kind == "kind":
                 continue
             field = f"CSV line {reader.line_num}"
             if len(row) < 4:
@@ -44,14 +52,23 @@ def _rows(path):
             if not value:
                 continue
             if measurement == "measured_mm":
+                if kind not in ("hole", "pin"):
+                    raise ValueError(f"{field}: unknown diameter coupon {kind!r}")
                 nominal = _number(nominal, f"{field}: nominal diameter")
                 value = _number(value, f"{field}: measured diameter")
             elif measurement == "fit":
+                fits = {"no_fit", "press", "snug", "slip", "loose"}
+                if kind == "m6_nut":
+                    fits = {"no_fit", "stiff", "smooth", "loose"}
+                elif kind not in ("peg_in_hole", "tab_in_slot"):
+                    raise ValueError(f"{field}: unknown fit coupon {kind!r}")
+                if value not in fits:
+                    raise ValueError(f"{field}: invalid {kind} fit result {value!r}")
                 nominal = _number(nominal, f"{field}: clearance", allow_zero=True)
             else:
                 raise ValueError(f"{field}: unknown measurement type {measurement!r}")
             out.append((kind, nominal, measurement, value))
-    return out
+    return out, setup
 
 
 def _offset(rows, kind):
@@ -80,8 +97,8 @@ def _first(rows, kind, accept):
 
 
 def calibrate(csv_path, name=""):
-    rows = _rows(csv_path)
-    prof = {"name": name, "warnings": []}
+    rows, setup = _rows(csv_path)
+    prof = {"name": name, "setup": setup, "warnings": []}
     for kind in ("hole", "pin"):
         o = _offset(rows, kind)
         prof[kind] = o
@@ -110,7 +127,11 @@ class Profile:
     def nut(self): return self.d.get("nut")
     def _diameter(self, kind, nominal):
         nominal = _number(nominal, "nominal diameter")
-        offset = (self.d.get(kind) or {}).get("offset", 0.0)
+        calibration = self.d.get(kind) or {}
+        if "offset" not in calibration:
+            import warnings
+            warnings.warn(f"missing {kind} calibration; using nominal diameter", RuntimeWarning, stacklevel=3)
+        offset = calibration.get("offset", 0.0)
         return _number(round(nominal - offset, 3), f"compensated {kind} diameter")
 
     def hole(self, nominal):

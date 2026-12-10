@@ -1,0 +1,16 @@
+bounds bbox: -32.5 <= x <= 32.5, -28.0 <= y <= 28.0, -6.5 <= z <= 1.5 volume 11097.826519307171
+PASS  bbox [65.0, 56.0, 8.0] vs [65.0, 56.0, 8.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  volume 11096 in [10987,11209]
+PASS  no unlisted through-holes on X
+PASS  no unlisted through-holes on Y
+PASS  holes d=3.2 axis Z: found 4 expected 4
+PASS  holes d=3.2 axis Z at (29, 24.5) (world) -> [29.0, 24.5] (world), d=3.20, depth=8.00
+PASS  holes d=3.2 axis Z at (-29, 24.5) (world) -> [-29.0, 24.5] (world), d=3.20, depth=8.00
+PASS  holes d=3.2 axis Z at (29, -24.5) (world) -> [29.0, -24.5] (world), d=3.20, depth=8.00
+PASS  holes d=3.2 axis Z at (-29, -24.5) (world) -> [-29.0, -24.5] (world), d=3.20, depth=8.00
+PASS  no unlisted through-holes on Z
+SPEC PASS
+basic True
+probes (True, 'probes ok')

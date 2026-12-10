@@ -13,9 +13,9 @@ When printed threads ARE requested, use the helical sweep templates below.
 
 ---
 
-## Metric Thread Specifications (ISO 261)
+## Dimensions used by the internal-thread template
 
-| Size | Major Ø | Pitch | Minor Ø (ext) | Thread depth |
+| Size | Major Ø | Pitch | Minor Ø (internal) | Radial depth |
 |------|---------|-------|---------------|-------------|
 | M2   | 2.0mm   | 0.4mm | 1.567mm       | 0.217mm     |
 | M2.5 | 2.5mm   | 0.45mm| 2.013mm       | 0.244mm     |
@@ -26,6 +26,8 @@ When printed threads ARE requested, use the helical sweep templates below.
 | M8   | 8.0mm   | 1.25mm| 6.647mm       | 0.677mm     |
 
 ---
+
+The M6 × 1 external template has a 4.7732 mm root diameter. The 4.9175 mm internal bore comes from a separate formula. These template dimensions carry no thread-class certification.
 
 ## Thread Templates (verified)
 

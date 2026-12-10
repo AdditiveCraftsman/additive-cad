@@ -1,0 +1,4 @@
+case              T deliv valid  spec print  report  att  detail
+t6b_elbow         6     Y     Y     n     Y missing    ?  t6b_elbow.stl: FAIL  volume 10024 in [8200,9200]
+
+funnel: delivered 1/1, valid 1/1, spec-pass 0/1, printable 0/1

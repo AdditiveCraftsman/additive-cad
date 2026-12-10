@@ -1,0 +1,62 @@
+PLA box True 16612.21999999999 True 1
+Bodies: 1 material (0 zero-area faces ignored)
+Watertight: True
+Bounding box: 60.0 x 45.0 x 30.0 mm
+  Generic Ender-3: OK (as exported)
+  Prusa MK4: OK (as exported)
+  Bambu Lab P1S: OK (as exported)
+Overhangs >45deg (excluding bed-contact face): 4 (3.4%)
+Volume: 16612.2mm3, PLA ~20% infill: ~9.3g
+Wall thickness: min=1.17 median=19.70mm
+
+VERDICT: PASS
+PLA lid True 6783.4800000000005 True 1
+Bodies: 1 material (0 zero-area faces ignored)
+Watertight: True
+Bounding box: 60.0 x 45.0 x 5.8 mm
+  Generic Ender-3: OK (as exported)
+  Prusa MK4: OK (as exported)
+  Bambu Lab P1S: OK (as exported)
+Overhangs >45deg (excluding bed-contact face): 18 (23.7%)
+  warn: consider supports or reorienting
+Volume: 6783.5mm3, PLA ~20% infill: ~3.8g
+Wall thickness: min=1.50 median=5.80mm
+
+VERDICT: PASS
+PLA lift 0 0
+PLA lift 0.4 0
+PLA lift 0.7 0.383999999999996
+PLA lift 0.9 0.8039999999999954
+PLA lift 1.1 0.9215999999999963
+True
+PETG box True 16515.751999999997 True 1
+Bodies: 1 material (0 zero-area faces ignored)
+Watertight: True
+Bounding box: 60.0 x 45.0 x 30.0 mm
+  Generic Ender-3: OK (as exported)
+  Prusa MK4: OK (as exported)
+  Bambu Lab P1S: OK (as exported)
+Overhangs >45deg (excluding bed-contact face): 8 (3.9%)
+Volume: 16515.8mm3, PLA ~20% infill: ~9.2g
+Wall thickness: min=1.01 median=19.70mm
+
+VERDICT: PASS
+PETG lid True 6762.0960000000005 True 1
+Bodies: 1 material (0 zero-area faces ignored)
+Watertight: True
+Bounding box: 60.0 x 45.0 x 5.8 mm
+  Generic Ender-3: OK (as exported)
+  Prusa MK4: OK (as exported)
+  Bambu Lab P1S: OK (as exported)
+Overhangs >45deg (excluding bed-contact face): 26 (24.1%)
+  warn: consider supports or reorienting
+Volume: 6762.1mm3, PLA ~20% infill: ~3.8g
+Wall thickness: min=1.30 median=16.90mm
+
+VERDICT: PASS
+PETG lift 0 0
+PETG lift 0.4 0
+PETG lift 0.7 1.7828571428571198
+PETG lift 0.9 3.5348571428571196
+PETG lift 1.1 4.4281904761904665
+True

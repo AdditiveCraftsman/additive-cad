@@ -1,0 +1,1 @@
+PASS: rendered mesh pixels=25754, orbit changed image, part switching and dimensions passed.

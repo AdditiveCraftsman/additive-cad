@@ -1,0 +1,29 @@
+nominal: exit 0
+case              T deliv valid  spec print  report  att  detail
+t3b_case          3     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+thin-floor: exit 0
+case              T deliv valid  spec print  report  att  detail
+t3b_case          3     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+thick-wall: exit 0
+case              T deliv valid  spec print  report  att  detail
+t3b_case          3     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+short-post: exit 0
+case              T deliv valid  spec print  report  att  detail
+t3b_case          3     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+narrow-post: exit 0
+case              T deliv valid  spec print  report  att  detail
+t3b_case          3     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1

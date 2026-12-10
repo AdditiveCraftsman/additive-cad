@@ -1,0 +1,23 @@
+fixture : nominal
+exit    : 0
+valid   : True
+spec    : True
+detail  :
+
+fixture : dimensions
+exit    : 0
+valid   : True
+spec    : True
+detail  :
+
+fixture : blocked
+exit    : 1
+valid   : True
+spec    : False
+detail  : extra material in the bore or outside the elbow: 101.9 mm³, inlet-relative bounds [-2.768, -7.68, 25.921, 10.809, 7.68, 34.078]
+
+fixture : recess
+exit    : 1
+valid   : True
+spec    : False
+detail  : missing elbow wall material: 1.843 mm³, inlet-relative bounds [3.019, 9.2, 29.0, 5.019, 9.68, 31.0]

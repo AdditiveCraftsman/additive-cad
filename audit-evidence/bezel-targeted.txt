@@ -1,0 +1,8 @@
+test_bezel_accepts_translation_and_tolerance_boundaries (__main__.AuditTests.test_bezel_accepts_translation_and_tolerance_boundaries) ... ok
+test_bezel_rejects_wrong_corner_radius_and_shifted_window (__main__.AuditTests.test_bezel_rejects_wrong_corner_radius_and_shifted_window) ... ok
+test_bezel_rejects_local_recess_depth_errors_between_sections (__main__.AuditTests.test_bezel_rejects_local_recess_depth_errors_between_sections) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 2.317s
+
+OK

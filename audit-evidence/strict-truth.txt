@@ -1,0 +1,9 @@
+case             T deliv valid  spec print  att  detail
+t4a_thread_pair  4     Y     Y     Y     Y    ?
+t5a_hinge        5     Y     Y     Y     Y    ?
+t6a_funnel       6     Y     Y     Y     Y    ?
+t6b_elbow        6     Y     Y     Y     Y    ?
+t7a_bezel        7     Y     Y     Y     Y    ?
+t7b_edit         7     Y     Y     Y     Y    ?
+
+funnel: delivered 6/6, valid 6/6, spec-pass 6/6, printable 6/6

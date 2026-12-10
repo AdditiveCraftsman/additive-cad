@@ -1,0 +1,8 @@
+test_step_edit_fixture_contains_original_holes_and_existing_relief (__main__.AuditTests.test_step_edit_fixture_contains_original_holes_and_existing_relief) ... ok
+test_step_edit_grader_rejects_unrequested_change_that_passes_stl_probes (__main__.AuditTests.test_step_edit_grader_rejects_unrequested_change_that_passes_stl_probes) ... ok
+test_step_edit_rejects_unrelated_removal_and_filled_source_relief (__main__.AuditTests.test_step_edit_rejects_unrelated_removal_and_filled_source_relief) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 14.137s
+
+OK

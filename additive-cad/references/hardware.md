@@ -1,7 +1,6 @@
 # Hardware Reference Library
 
-All dimensions in mm. Sources: official datasheets + community-verified measurements.
-**Verify critical dimensions against your actual boards (clones vary).**
+Dimensions are in millimetres. Use a revision-matched drawing for mounting coordinates and connector clearances. Unlinked dimensions below are historical planning estimates. Module stacks, headers, clone boards and printer settings require their own evidence.
 
 ## Board Dimensions & Mounting Holes
 
@@ -17,11 +16,11 @@ Origin convention: bottom-left corner of PCB, component side up.
 - GPIO: 2×20 pin header, 2.54mm pitch, along top edge
 - USB-A/Ethernet overhang right edge ~2mm
 - SD card slot protrudes ~2mm past left edge (bottom side)
-- Same hole pattern: Pi B+, Pi 2B, Pi 3B, Pi 3B+, Pi 4B
+- The 85 × 56 mm outline and 58 × 49 mm mounting pattern apply to this drawing. Check other revisions separately. [Raspberry Pi 3B Rev 1.2 mechanical drawing](https://pip-assets.raspberrypi.com/categories/520-raspberry-pi-3-b-mechanical-drawing.pdf)
 
 ### ESP32-CAM (AI-Thinker NA570)
 
-- PCB: 40.5 × 27.0 × ~1.0mm (total height with components: 12mm)
+- The Ai-Thinker ESP32-CAM specification lists a 40.5 × 27 × 4.5 mm module. Camera, headers and carrier-board stack heights need separate clearance measurements. [Ai-Thinker module specification](https://d229kd5ey79jzj.cloudfront.net/1205/ESP32-CAM%20Product%20Specification.pdf)
 - **NO mounting holes** — friction fit, clips, or cradle only
 - Pin header: 2×8 DIP, 2.54mm pitch, on both long edges
 - Row spacing: 22.86mm (0.9 inch) between pin rows
@@ -34,7 +33,7 @@ Origin convention: bottom-left corner of PCB, component side up.
 
 - PCB: 58.0 × 32.0mm (LoLin variant; USB-C revisions exist, verify)
 - Amica variant: 49.0 × 26.0mm (narrower)
-- **NO mounting holes** — breadboard-straddling form factor
+- Check the mounting holes on the exact LoLin or Amica revision before designing posts.
 - Pin header: 2×15, 2.54mm pitch
 - LoLin row spacing: 27.94mm (1.1 inch)
 - Amica row spacing: 22.86mm (0.9 inch)
@@ -60,12 +59,12 @@ Origin convention: bottom-left corner of PCB, component side up.
   - (66.04, 35.56) — near ICSP header
 - Max height top: 11mm (USB-B connector)
 - USB-B overhangs left edge ~2mm
-- Practical: use 3 holes, skip the tight upper-left one
+- Confirm the coordinate origin and orientation against the A000066 mechanical drawing before fixing post positions. [Arduino UNO R3 datasheet, mechanical information](https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf)
 
 ### BTT SKR Mini E3 V3.0
 
 - PCB: 103.75 × 70.25 × 1.6mm
-- 4× M3 mounting holes at corners (same as Creality V4.2.x — drop-in replacement)
+- BIGTREETECH specifies a 103.75 × 70.25 mm outline and directs designers to its V3.0 size drawing for mounting locations. Check the mounting pattern and underside clearance against the target enclosure. [BIGTREETECH SKR Mini E3 documentation](https://github.com/bigtreetech/docs/blob/master/docs/SKR%20MINI%20E3.md)
 - Heatsink clip protrudes ~4mm through bottom — need 4.5mm+ clearance underneath
 - Connectors: screw terminals (power/motors) on top edge, micro USB + SD on right edge
 - TFT connector on bottom edge
@@ -73,14 +72,14 @@ Origin convention: bottom-left corner of PCB, component side up.
 ### HC-SR04 Ultrasonic Sensor
 
 - PCB: 45.0 × 20.0 × 1.6mm
-- 2× M2 mounting holes, 40mm spacing (along length)
+- Mounting-hole count and spacing depend on the module revision. Use the actual carrier drawing or measure the board.
 - Two transducers: 16mm diameter each, protrude 12mm from PCB
 
 ### 0.96" I2C OLED (SSD1306 128×64)
 
 - PCB: ~27 × 27mm (varies by manufacturer)
 - Display active area: 21.7 × 10.9mm
-- 2× M2 mounting holes, 23.5mm spacing
+- Mounting-hole count, diameter and spacing depend on the display carrier. Identify it separately from the SSD1306 controller.
 - Pin header: 1×4 (GND, VCC, SCL, SDA), 2.54mm pitch
 
 ---

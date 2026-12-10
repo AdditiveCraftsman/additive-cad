@@ -63,6 +63,55 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(actual, expected, transcript.getvalue())
         return transcript.getvalue()
 
+    def test_invalid_specification_cannot_pass(self):
+        self.mesh(box((10, 10, 10)))
+        for spec in ({"bbx": [1, 2, 3]}, {"bbox": [10]}, {"tol": float("inf")},
+                     {"holes": [{"d": 3, "counts": 1}]}, {"holes": [{"d": 3, "at": ""}]},
+                     {"holes": [{"d": 3, "through": "false"}]}, {"sections": [{"at": 1}]},
+                     {"volume": (100, 1)}, {"bodies": True}):
+            with self.subTest(spec=spec):
+                self.assertIn("invalid specification", self.verdict(False, gates.assert_spec, spec))
+
+    def test_explicit_missing_or_invalid_printer_fails(self):
+        self.mesh(box((10, 10, 10)))
+        self.bed.unlink()
+        self.assertIn("printer configuration", self.verdict(False, gates.analyze_printability))
+        for invalid in ((20, 20, float("inf")), (20, True, 20), (20, 0, 20)):
+            self.set_bed(invalid)
+            self.assertIn("printer configuration", self.verdict(False, gates.analyze_printability))
+
+    def test_overhang_area_and_first_material_exit(self):
+        # Identical flat boxes at both heights. Each exposed underside is 100 mm².
+        self.mesh(box((10, 10, 1)), box((10, 10, 1), (0, 0, 5)))
+        text = self.verdict(True, gates.analyze_printability, 2)
+        self.assertIn("100.00 mm² (20.8%", text)
+        self.assertIn("first-exit samples", text)
+        self.assertIn("min=1.00 median=1.00mm", text)
+
+    def test_calibration_preserves_recorded_setup(self):
+        path = self.tmp / "measurements.csv"
+        path.write_text("# printer:,My printer\n# material:,PLA\n# nozzle/layer:,0.4/0.2\n")
+        profile = fit_calibrate.calibrate(path)
+        self.assertEqual(profile["setup"], {"printer": "My printer", "material": "PLA", "nozzle/layer": "0.4/0.2"})
+        with self.assertWarns(RuntimeWarning):
+            self.assertEqual(fit_calibrate.Profile(profile).hole(4), 4)
+
+    def test_calibration_rejects_unknown_coupon_and_invalid_fit(self):
+        path = self.tmp / "measurements.csv"
+        for row in ("m6_nut,0.4,fit,slip", "peg_typo,0.1,fit,slip", "hole_typo,3,measured_mm,3"):
+            with self.subTest(row=row):
+                path.write_text(row)
+                with self.assertRaisesRegex(ValueError, "CSV line 1"):
+                    fit_calibrate.calibrate(path)
+
+    def test_thread_templates_reject_invalid_dimensions(self):
+        from threads import make_external_thread, make_internal_thread
+        for generate, args in ((make_external_thread, (6, 1, 2)), (make_external_thread, (6, 1, 10, 1.3)),
+                               (make_internal_thread, (6, 1, 10, 2, 1)),
+                               (make_internal_thread, (float("nan"), 1, 10))):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                generate(*args)
+
     def test_control_single_cube(self):
         self.mesh(box((10, 10, 10)))
         self.verdict(True, gates.analyze_printability)
@@ -144,6 +193,25 @@ class AuditTests(unittest.TestCase):
         ok, detail = hinge_gap({"hinge": self.path})
         self.assertFalse(ok, detail)
         self.assertIn("3 bodies", detail)
+
+    def test_strict_detects_submillimetre_bores_and_distinct_nearby_centres(self):
+        part = Box(3, 3, 2) - Cylinder(0.2, 3)
+        for x in (-0.1, 0.1):
+            part -= Pos(x, 1, 0) * Cylinder(0.05, 3)
+        self.solid(part)
+        self.verdict(False, gates.assert_spec, {"strict_holes": True})
+        self.verdict(True, gates.assert_spec, {"strict_holes": True, "holes": [
+            {"d": 0.4, "tol": 0.02, "count": 1}, {"d": 0.1, "tol": 0.02, "count": 2}]})
+
+    def test_thin_web_between_planes_on_tall_part(self):
+        height, web = 100, 0.005
+        cut = (height - web) / 2
+        part = Box(8, 8, height)
+        for sign in (-1, 1):
+            part -= Pos(0, 0, sign * (height - cut) / 2) * Cylinder(2, cut)
+        self.solid(part)
+        self.verdict(False, gates.assert_spec, {"holes": [{"d": 4, "count": 1, "through": True}]})
+        self.verdict(True, gates.assert_spec, {"holes": [{"d": 4, "count": 2, "through": False}]})
 
     def test_control_blind_top(self):
         self.solid(Box(20, 20, 10) - Pos(0, 0, 4) * Cylinder(2, 4))

@@ -154,7 +154,7 @@ def enclosure_solid(path):
 PI_MOUNT_POINTS = [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]
 
 
-def pi_standoffs(path):
+def pi_standoffs(path, post_height=5.0):
     """Check each T3a standoff against independent height and diameter limits."""
     from manifold3d import Error, Manifold, OpType
     from gates import _manifold
@@ -200,9 +200,9 @@ def pi_standoffs(path):
         # Keep the position and diameter tolerances separate. The minimum
         # annulus excludes the bore's allowed diameter and positional range.
         bore_radius = (1.35 + 0.15 / 2 + 0.30) / polygon_margin
-        bore = Manifold.cylinder(7, bore_radius, circular_segments=sides).translate((x, y, base - 1))
-        required = Manifold.cylinder(4.75, 2.875, circular_segments=sides).translate((*center, base)) - bore
-        allowed = Manifold.cylinder(5.25, 3.125 / polygon_margin, circular_segments=sides).translate(
+        bore = Manifold.cylinder(post_height + 2, bore_radius, circular_segments=sides).translate((x, y, base - 1))
+        required = Manifold.cylinder(post_height - 0.25, 2.875, circular_segments=sides).translate((*center, base)) - bore
+        allowed = Manifold.cylinder(post_height + 0.25, 3.125 / polygon_margin, circular_segments=sides).translate(
             (*center, base))
         allowed_posts.append(allowed)
         window = Manifold.cube((10, 10, height + 1)).translate((x - 5, y - 5, base))
@@ -223,7 +223,7 @@ def pi_standoffs(path):
     if outlying.volume() > volume_noise:
         bounds = [round(value, 3) for value in outlying.bounding_box()]
         return False, f"material outside the four standoffs: {outlying.volume():.4g} mm³, local bounds {bounds}"
-    return True, "four standoffs meet their 5.00 ± 0.25 mm height and 6.00 ± 0.25 mm diameter envelopes"
+    return True, f"four standoffs meet their {post_height:.2f} ± 0.25 mm height and 6.00 ± 0.25 mm diameter envelopes"
 
 
 CASE_POST_POINTS = list(product((-18.75, 18.75), (-12, 12)))

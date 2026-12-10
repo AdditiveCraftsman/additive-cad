@@ -1,0 +1,9 @@
+nominal old overlap [0.0, 0.0, 0.0, 0.0] old pass True
+new: (True, 'right-hand insertion: 241 poses over 20 mm, maximum overlap 0 mm³')
+profiles: (np.True_, 'bolt radii 2.386–3.000, nut bore radii 2.458–3.200 mm, diametral crest-to-groove clearance 0.400 mm (want 0.40 ± 0.05)')
+obstructed mouth old overlap [0.9693, 0.9694, 0.9691, 0.9694] old pass True
+new: (False, 'no starting phase at full engagement (least overlap 0.9693 mm³)')
+profiles: (np.True_, 'bolt radii 2.386–3.000, nut bore radii 2.458–3.200 mm, diametral crest-to-groove clearance 0.400 mm (want 0.40 ± 0.05)')
+wrong pitch old overlap [8.8799, 8.8798, 8.8799, 8.8795] old pass False
+new: (False, 'no starting phase at full engagement (least overlap 8.879 mm³)')
+profiles: (np.True_, 'bolt radii 2.386–3.000, nut bore radii 2.566–3.200 mm, diametral crest-to-groove clearance 0.400 mm (want 0.40 ± 0.05)')

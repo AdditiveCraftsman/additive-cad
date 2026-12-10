@@ -54,3 +54,5 @@ say they are unmeasured.
 - Holes vs pins differ in sign: holes print small, pins print big. Never use one number for both.
 - Vertical-axis only. Horizontal holes (axis along X/Y) print differently (sag); not covered.
 - Fit words are human judgement; two people may disagree by one step. Re-run the ladder if a part fits wrong.
+
+Fill the value cells beside the printer, material and nozzle/layer labels in the CSV. The profile records them in its setup field. Applying a missing hole or pin offset returns the nominal diameter with a runtime warning.

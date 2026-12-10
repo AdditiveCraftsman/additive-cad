@@ -1,0 +1,28 @@
+PASS  bbox [90.0, 66.0, 9.0] vs [90.0, 66.0, 9.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  no unlisted through-holes on X
+PASS  no unlisted through-holes on Y
+PASS  holes d=2.7 axis Z: found 4 expected 4
+PASS  holes d=3.4 axis Z: found 4 expected 4
+PASS  holes d=2.7 axis Z at (-29, -24.5) (world) -> [-29.0, -24.5] (world), d=2.70, depth=9.00
+PASS  holes d=2.7 axis Z at (-29, 24.5) (world) -> [-29.0, 24.5] (world), d=2.70, depth=9.00
+PASS  holes d=2.7 axis Z at (29, -24.5) (world) -> [29.0, -24.5] (world), d=2.70, depth=9.00
+PASS  holes d=2.7 axis Z at (29, 24.5) (world) -> [29.0, 24.5] (world), d=2.70, depth=9.00
+PASS  holes d=3.4 axis Z at (-39, -27) (world) -> [-39.0, -27.0] (world), d=3.40, depth=3.00
+PASS  holes d=3.4 axis Z at (-39, 27) (world) -> [-39.0, 27.0] (world), d=3.40, depth=3.00
+PASS  holes d=3.4 axis Z at (39, -27) (world) -> [39.0, -27.0] (world), d=3.40, depth=3.00
+PASS  holes d=3.4 axis Z at (39, 27) (world) -> [39.0, 27.0] (world), d=3.40, depth=3.00
+PASS  no unlisted through-holes on Z
+SPEC PASS
+Bodies: 1 material (0 zero-area faces ignored)
+Watertight: True
+Bounding box: 90.0 x 66.0 x 9.0 mm
+  Generic Ender-3: OK
+  Prusa MK4: OK
+  Bambu Lab P1S: OK
+Overhangs >45deg (excluding bed-contact face): 0 (0.0%)
+Volume: 18142.1mm3, PLA ~20% infill: ~10.1g
+Wall thickness: min=1.65 median=4.35mm
+
+VERDICT: PASS

@@ -1,13 +1,13 @@
 """Regression harness: extracts the REAL function blocks from the installed
 additive-cad skill and runs them. Usage: python regress.py <outdir>"""
-import re, sys, pathlib, traceback, warnings, os
+import re, sys, pathlib, traceback, os
 _ROOT = os.environ.get("ADDITIVE_CAD_ROOT", str(pathlib.Path(__file__).resolve().parent.parent / "additive-cad"))
-warnings.filterwarnings("ignore")
+
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 os.chdir(out)
 
 root = pathlib.Path(_ROOT)
-text = ''.join(p.read_text() for p in [root/'SKILL.md', *sorted((root/'references').glob('*.md'))])
+text = ''.join(p.read_text(encoding="utf-8") for p in [root/'SKILL.md', *sorted((root/'references').glob('*.md'))])
 blocks = re.findall(r"```python\n(.*?)```", text, re.S)
 def block_with(name):  # for code that still lives in markdown
     for b in blocks:
@@ -18,11 +18,11 @@ def block_with(name):  # for code that still lives in markdown
 import build123d, trimesh
 print(f"build123d {build123d.__version__ if hasattr(build123d,'__version__') else '?'} | trimesh {trimesh.__version__}")
 results = []
-def test(name):
+def test(name, *, observation=False):
     def deco(fn):
         try:
             note = fn()
-            results.append((name, "PASS", note or ""))
+            results.append((name, "OBS" if observation else "PASS", note or ""))
         except Exception as e:
             tb = traceback.extract_tb(e.__traceback__)[-1]
             results.append((name, "FAIL", f"{type(e).__name__}: {str(e)[:110]} @ {tb.name}:{tb.lineno}"))
@@ -39,16 +39,17 @@ def real_bodies(path):
 # ---- 1. API claims in the gotcha table --------------------------------
 @test("gotcha: shell() still undefined / offset() works")
 def _():
-    assert 'shell' not in dir(build123d) or True
+    assert 'shell' not in dir(build123d)
     with BuildPart() as bp:
         Box(40,30,20); offset(amount=-2, openings=bp.faces().sort_by(Axis.Z)[-1])
+    assert bp.part.is_valid and abs(bp.part.volume - 7152) < 1e-4
     return f"shell in namespace={'shell' in dir(build123d)}; vol={bp.part.volume:.0f}"
 
 @test("gotcha: is_valid is a property")
 def _():
     assert isinstance(Box(1,1,1).is_valid, bool)
 
-@test("gotcha: RectangleRounded(radius=0) crash status")
+@test("gotcha: RectangleRounded(radius=0) crash status", observation=True)
 def _():
     try:
         with BuildSketch(): RectangleRounded(10,10,radius=0)
@@ -56,11 +57,11 @@ def _():
     except Exception as e:
         return f"still raises {type(e).__name__}"
 
-@test("gotcha: max_fillet exists?")
+@test("gotcha: max_fillet exists?", observation=True)
 def _():
     return f"max_fillet in namespace={'max_fillet' in dir(build123d)}"
 
-@test("gotcha: SlotOverall width<=height")
+@test("gotcha: SlotOverall width<=height", observation=True)
 def _():
     try:
         with BuildSketch(): SlotOverall(4, 20)
@@ -71,7 +72,7 @@ def _():
 def _():
     b = Box(10,10,10)
     export_stl(b,"t.stl"); export_step(b,"t.step"); export_brep(b,"t.brep")
-    assert os.path.getsize("t.stl")>0
+    assert all(os.path.getsize("t." + ext) > 0 for ext in ("stl", "step", "brep"))
 
 @test("export: class-based SVG/DXF/3MF (Mesher)")
 def _():
@@ -80,23 +81,27 @@ def _():
     with BuildSketch() as sk: Rectangle(30,20); Circle(5, mode=Mode.SUBTRACT)
     d = ExportDXF(); d.add_shape(sk.sketch); d.write("t.dxf")
     m = Mesher(); m.add_shape(b); m.write("t.3mf")
+    assert all(os.path.getsize("t." + ext) > 0 for ext in ("svg", "dxf", "3mf"))
 
 @test("export: export_gltf size sanity (old bug: ~241B degenerate)")
 def _():
     with BuildPart() as p:
         Box(40,30,20); offset(amount=-2, openings=p.faces().sort_by(Axis.Z)[-1])
-    export_gltf(p.part, "t.glb"); return f"{os.path.getsize('t.glb')} bytes"
+    export_gltf(p.part, "t.glb", binary=True)
+    model = trimesh.load("t.glb", force="mesh")
+    assert len(model.faces) > 0 and model.area > 0
+    return f"{os.path.getsize('t.glb')} bytes"
 
-@test("API: import_stl returns?")
+@test("API: import_stl returns?", observation=True)
 def _():
     f = import_stl("t.stl"); return type(f).__name__
 
-@test("API: deprecated add() vs insert() present")
+@test("API: deprecated add() vs insert() present", observation=True)
 def _():
     return f"insert={'insert' in dir(build123d)} add={'add' in dir(build123d)}"
 
 # ---- 2. skill workflow example (SKILL.md §8-style) ---------------------
-@test("workflow: shell + standoffs + CounterBoreHole + text + slots")
+@test("workflow: hollow box with counterbores and slots")
 def _():
     with BuildPart() as p:
         Box(80,60,30)
@@ -112,6 +117,7 @@ def _():
 # ---- 3. functions lifted verbatim from skill docs ----------------------
 ns = {"__name__": "skill_ns"}
 exec("from build123d import *\nimport trimesh, numpy as np\n", ns)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(root / "scripts"))
 import gates
 ns["analyze_printability"] = gates.analyze_printability
@@ -136,6 +142,7 @@ def _():
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         ok = ns["analyze_printability"]("wf.stl")
+    assert ok and "first-exit samples" in buf.getvalue(), buf.getvalue()
     return f"verdict_ok={ok}; wall-thickness line present={'Wall thickness' in buf.getvalue()}"
 
 @test("skill fn: analyze_printability catches a disconnected part")
@@ -149,13 +156,22 @@ def _():
     assert ok is False, "gate failed to flag a 2-body part"
     return "gate correctly returned FAIL"
 
-@test("skill fn: mesh_to_indexed_b64 (fast_simplification API compat)")
+@test("viewer: full indexed mesh preserves a small detached body")
 def _():
+    import base64
+    import numpy as np
     exec(block_with("mesh_to_indexed_b64"), ns)
-    # big-ish mesh so the simplify branch runs
-    sph = trimesh.creation.icosphere(subdivisions=4); sph.export("big.stl")
-    d = ns["mesh_to_indexed_b64"]("big.stl")
-    return f"keys={sorted(d)} v_b64={len(d['v'])}"
+    sph = trimesh.creation.icosphere(subdivisions=4)
+    tab = trimesh.creation.box(extents=(0.1, 0.2, 0.3))
+    tab.apply_translation((3, 4, 5))
+    trimesh.util.concatenate([sph, tab]).export("big.stl")
+    source = trimesh.load_mesh("big.stl")
+    data = ns["mesh_to_indexed_b64"]("big.stl")
+    verts = np.frombuffer(base64.b64decode(data["v"]), "<f4").reshape(-1, 3)
+    faces = np.frombuffer(base64.b64decode(data["f"]), "<u2" if data["ft"] == "u16" else "<u4").reshape(-1, 3)
+    assert np.array_equal(verts[faces], source.triangles)
+    assert data["nf"] == len(source.faces)
+
 
 @test("skill fn: render_preview (matplotlib + trimesh)")
 def _():
@@ -243,7 +259,7 @@ def _():
     assert passed, detail
     return detail
 
-@test("gotcha: BuildLine(Plane.XZ) with 2D tuples stays in XY")
+@test("gotcha: BuildLine(Plane.XZ) with 2D tuples stays in XY", observation=True)
 def _():
     with BuildLine(Plane.XZ) as pth:
         Line((0, 0), (0, 15))
@@ -265,17 +281,70 @@ def _():
     import subprocess, csv, json
     o = "fc_reg"; os.makedirs(o, exist_ok=True)
     subprocess.run([sys.executable, "-I", str(root/"scripts/fit_coupons.py"), o], check=True, capture_output=True)
-    for n in ("hole_ladder", "clearance_ladder", "m6_nut_c0.4", "m6_stud"):
-        k, sl, _m = real_bodies(f"{o}/{n}.stl"); assert k == 1 and sl == 0, (n, k, sl)
-    rows = list(csv.reader(open(f"{o}/measurements_template.csv")))
+    from grade import _validate_pair
+    coupon_dir = pathlib.Path(o)
+    expected = {"hole_ladder", "pin_ladder", "clearance_ladder", "peg_6mm", "slot_ladder", "tab_10x3",
+                "m6_stud", *(f"m6_nut_c{c}" for c in ("0.2", "0.3", "0.4", "0.5", "0.6"))}
+    for ext in ("*.stl", "*.step"):
+        assert {p.stem for p in coupon_dir.glob(ext)} == expected
+    for n in sorted(expected):
+        error = _validate_pair(coupon_dir / (n + ".stl"), coupon_dir / (n + ".step"), 1)
+        assert error is None, (n, error)
+        k, sl, _m = real_bodies(f"{o}/{n}.stl"); assert k == 1, (n, k, sl)
+    with open(f"{o}/measurements_template.csv", newline="") as stream:
+        rows = list(csv.reader(stream))
+    series = {"hole": (2, 3, 4, 5, 6, 8, 10), "pin": (3, 4, 5, 6, 8, 10),
+              "peg_in_hole": (0, .1, .2, .3, .4, .5, .6), "tab_in_slot": (.1, .2, .3, .4, .5),
+              "m6_nut": (.2, .3, .4, .5, .6)}
+    for kind, values in series.items():
+        measurement = "measured_mm" if kind in ("hole", "pin") else "fit"
+        assert [(float(row[1]), row[2]) for row in rows if row and row[0] == kind] == [
+            (value, measurement) for value in values], kind
+    # Section the exported ladders at the working feature, away from engraved labels.
+    import numpy as np
+    for kind, name, z, pitch in (("hole", "hole_ladder", 1, 16), ("pin", "pin_ladder", 5, 16),
+                                 ("peg_in_hole", "clearance_ladder", 1, 14),
+                                 ("tab_in_slot", "slot_ladder", 1, 18)):
+        mesh = trimesh.load_mesh(coupon_dir / (name + ".stl"))
+        segments = trimesh.intersections.mesh_plane(mesh, (0, 0, 1), (0, 0, z))
+        loops = gates._chain(segments[:, :, :2])
+        for i, nominal in enumerate(series[kind]):
+            centre = (2 + pitch * (i + 0.5), 8)
+            nearby = [loop for loop in loops if np.allclose(
+                (loop.min(axis=0) + loop.max(axis=0)) / 2, centre, atol=0.03)]
+            assert len(nearby) == 1, (kind, nominal, centre)
+            size = np.ptp(nearby[0], axis=0)
+            expected_size = (10 + nominal, 3 + nominal) if kind == "tab_in_slot" else (
+                6 + nominal if kind == "peg_in_hole" else nominal)
+            assert np.allclose(size, expected_size, atol=0.03), (kind, nominal, size)
+    from specs2 import _nut_radii
+    for clearance in series["m6_nut"]:
+        mesh = trimesh.load_mesh(coupon_dir / f"m6_nut_c{clearance:g}.stl")
+        floor_radius, groove_radius = _nut_radii(mesh)
+        assert abs(2 * floor_radius - 4.9175) < 0.06, (clearance, floor_radius)
+        assert abs(2 * groove_radius - 6 - clearance) < 0.06, (clearance, groove_radius)
     for r in rows:   # fake printer: holes 0.25 small, pins 0.08 big, slip from c=0.4
         if len(r) >= 3 and r[2] == "measured_mm": r[3] = str(round(float(r[1]) - (0.25 if r[0] == "hole" else -0.08), 2))
-        elif len(r) >= 3 and r[2] == "fit": r[3] = "slip" if float(r[1]) >= 0.4 else "no_fit"
+        elif len(r) >= 3 and r[2] == "fit":
+            qualified = "smooth" if r[0] == "m6_nut" else "slip"
+            r[3] = qualified if float(r[1]) >= 0.4 else "no_fit"
     csv.writer(open(f"{o}/m.csv", "w", newline="")).writerows(rows)
     subprocess.run([sys.executable, "-I", str(root/"scripts/fit_calibrate.py"), f"{o}/m.csv", f"{o}/p.json"], check=True, capture_output=True)
     p = json.load(open(f"{o}/p.json"))
-    assert abs(p["hole"]["offset"] + 0.25) < 1e-6 and abs(p["pin"]["offset"] - 0.08) < 1e-6 and p["slip"] == 0.4, p
+    assert abs(p["hole"]["offset"] + 0.25) < 1e-6 and abs(p["pin"]["offset"] - 0.08) < 1e-6 and p["slip"] == p["nut"] == 0.4, p
     return f"hole off {p['hole']['offset']} pin off {p['pin']['offset']} slip {p['slip']}"
+
+@test("example: checked-in Pi wall plate STEP/STL and four 6 mm bosses")
+def _():
+    from grade import _validate_pair
+    from specs import pi_standoffs
+    stem = root.parent / "examples/pi-wall-plate/pi_plate"
+    error = _validate_pair(stem.with_suffix(".stl"), stem.with_suffix(".step"), 1)
+    assert error is None, error
+    passed, detail = pi_standoffs(stem.with_suffix(".stl"), post_height=6)
+    assert passed, detail
+    return detail
+
 
 # ---- report -----------------------------------------------------------
 w = max(len(r[0]) for r in results)
@@ -283,5 +352,6 @@ fails = 0
 for name, st, note in results:
     fails += st == "FAIL"
     print(f"{st:5} {name:<{w}}  {note}")
-print(f"\n{len(results)-fails}/{len(results)} passed")
+checks = sum(st != "OBS" for _, st, _ in results)
+print(f"\n{checks-fails}/{checks} checks passed; {len(results)-checks} observations")
 sys.exit(1 if fails else 0)

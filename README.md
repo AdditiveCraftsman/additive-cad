@@ -19,11 +19,17 @@ The point of this skill is not "Claude can write CAD code". It is that the part 
 
 **Build the `.skill` yourself:** `zip -r additive-cad.skill additive-cad`
 
-Python dependencies (Claude installs them on first use; on your own PC, use a venv):
+Create a dedicated environment from the repository root. Use its interpreter for every CAD command.
+On Windows replace `.venv-cad/bin/python` with `.venv-cad/Scripts/python.exe`.
 
+```sh
+python -m venv .venv-cad
+.venv-cad/bin/python -m pip install -r additive-cad/requirements.txt
+.venv-cad/bin/python -m pip check
 ```
-pip install "build123d>=0.11,<0.14" "trimesh>=4.12,<6" manifold3d matplotlib rtree fast-simplification
-```
+
+For an installed skill, use the requirements file inside that skill directory. Continue to modelling
+only after both pip commands succeed. The ray checks use trimesh's rtree backend or an installed embreex backend.
 
 ## Set up your printers
 
@@ -119,7 +125,7 @@ also measures the requested total diametral clearance. Printed fit and turning f
 
 ## How it was tested
 
-- `evals/regress.py`: 29 regression tests. These run the skill's real code, including the screw-in test, gate self-tests, mutation checks and a fit-calibration round trip. They pass on build123d 0.11 and 0.13.
+- `evals/regress.py`: executable regression checks and separately labelled API observations. It exercises the shipped examples, all twelve coupon pairs, the calibration round trip, exports, previews and geometry gates. See the version matrix in AUDIT.md.
 - `evals/`: an 8-tier ladder, from a simple plate up to thread pairs, a print-in-place hinge, swept elbows and edits to existing STEP files. Each case was run by a fresh agent that saw only the skill and the request. A separate grader then checked the result against specs written before generation. Reference solutions confirm that each spec accepts a correct part. See [`evals/README.md`](evals/README.md).
 
 ```

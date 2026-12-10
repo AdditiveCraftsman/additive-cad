@@ -1,0 +1,9 @@
+test_enclosure_grader_accepts_either_end_wall_and_world_translation (__main__.AuditTests.test_enclosure_grader_accepts_either_end_wall_and_world_translation) ... ok
+test_enclosure_grader_rejects_bores_in_both_end_walls (__main__.AuditTests.test_enclosure_grader_rejects_bores_in_both_end_walls) ... ok
+test_enclosure_grader_rejects_shifted_cavity_and_local_thin_floor (__main__.AuditTests.test_enclosure_grader_rejects_shifted_cavity_and_local_thin_floor) ... ok
+test_enclosure_grader_rejects_small_floor_pocket_between_probes (__main__.AuditTests.test_enclosure_grader_rejects_small_floor_pocket_between_probes) ... expected failure
+
+----------------------------------------------------------------------
+Ran 4 tests in 10.820s
+
+OK (expected failures=1)

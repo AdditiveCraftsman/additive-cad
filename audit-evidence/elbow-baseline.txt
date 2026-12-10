@@ -1,0 +1,17 @@
+nominal: exit 0, volume change 0.0000 mm³
+case              T deliv valid  spec print  report  att  detail
+t6b_elbow         6     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+blocked: exit 0, volume change 110.6028 mm³
+case              T deliv valid  spec print  report  att  detail
+t6b_elbow         6     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+recess: exit 0, volume change -3.1332 mm³
+case              T deliv valid  spec print  report  att  detail
+t6b_elbow         6     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1

@@ -1,0 +1,8 @@
+test_elbow_profile_accepts_translated_and_in_tolerance_parts (__main__.AuditTests.test_elbow_profile_accepts_translated_and_in_tolerance_parts) ... ok
+test_elbow_profile_rejects_local_obstruction_and_wall_loss (__main__.AuditTests.test_elbow_profile_rejects_local_obstruction_and_wall_loss) ... ok
+test_elbow_profile_rejects_wrong_bend_with_matching_mouths (__main__.AuditTests.test_elbow_profile_rejects_wrong_bend_with_matching_mouths) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 7.261s
+
+OK
