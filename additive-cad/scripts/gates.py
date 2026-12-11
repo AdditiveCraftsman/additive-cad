@@ -257,13 +257,27 @@ def _slice_holes(m, axis, max_step=0.25):
             depth = sum(1 for j, (A2, _, _, l2) in enumerate(info)
                         if j != i and A2 > A and MplPath(l2).contains_point(c))
             if depth % 2 == 0 or P <= 0 or 4 * np.pi * A / P**2 < 0.9: continue
-            d = 2 * np.sqrt(A / np.pi)
+            # Check the actual opening, including the flats between vertices.
+            # Area alone lets an equal-area hexagon impersonate a round bore.
+            radius = np.sqrt(A / np.pi)
+            radial = l - c
+            edges = np.roll(l, -1, axis=0) - l
+            lengths_sq = np.einsum("ij,ij->i", edges, edges)
+            t = np.clip(-np.einsum("ij,ij->i", radial, edges) / lengths_sq, 0, 1)
+            inner = np.linalg.norm(radial + t[:, None] * edges, axis=1).min()
+            outer = np.linalg.norm(radial, axis=1).max()
+            allowance = 0.025 * radius + 0.00002
+            if inner < radius - allowance or outer > radius + allowance:
+                continue
+            d = 2 * radius
             for k in clusters:
                 scale = min(1.0, d, k["d"])
                 if np.linalg.norm(k["c"] - c) < 0.3 * scale and abs(k["d"] - d) < 0.15 * scale:
-                    k["levels"].append(z); break
+                    k["levels"].append(z)
+                    k["inscribed"].append(2 * inner)
+                    break
             else:
-                clusters.append({"c": c, "d": d, "levels": [z]})
+                clusters.append({"c": c, "d": d, "levels": [z], "inscribed": [2 * inner]})
     holes = []
     for k in clusters:
         direction = np.eye(3)[a]
@@ -292,12 +306,12 @@ def _slice_holes(m, axis, max_step=0.25):
         else:
             breaks = []
         hits = locations[:, a]
-        for run in np.split(levels, breaks):
+        for run, diameters in zip(np.split(levels, breaks), np.split(k['inscribed'], breaks)):
             below, above = run[0] - hits, hits - run[-1]
             # A nearby axial obstruction is a cap or shoulder. A bore can
             # open into a cavity with a more distant wall on the same ray.
             reach = max(1.0, step)
-            holes.append(dict(c=k["c"], d=k["d"], depth=run[-1] - run[0] + step,
+            holes.append(dict(c=k["c"], d=k["d"], usable=min(diameters), depth=run[-1] - run[0] + step,
                               start=run[0], end=run[-1],
                               open_lo=not np.any((below >= 0) & (below <= reach)),
                               open_hi=not np.any((above >= 0) & (above <= reach))))
@@ -351,6 +365,34 @@ def check_body_gap(bodies, limits):
     return lo <= best <= hi, f"min gap between bodies {best:.6g} mm (want {lo}-{hi})"
 
 
+def helical_profile(mesh, pitch=1.0):
+    """Track the phase of a single-start radial profile along its working span."""
+    angles = np.arange(32) * (2 * np.pi / 32)
+    unit = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(len(angles))))
+    low, high = mesh.bounds[:, 2]
+    margin = min(2 * pitch, max(0., (high - low - pitch) / 2))
+    heights = np.arange(low + margin, high - margin + pitch / 16, pitch / 8)
+    if len(heights) < 9:
+        return False
+    origins = np.repeat([[0., 0., z] for z in heights], len(angles), axis=0)
+    center = mesh.bounds.mean(axis=0)[:2]
+    origins[:, :2] = center
+    directions = np.tile(unit, (len(heights), 1))
+    hits, rays, _ = mesh.ray.intersects_location(origins, directions, multiple_hits=False)
+    radii = np.full(len(origins), np.nan)
+    radii[rays] = np.linalg.norm(hits[:, :2] - center, axis=1)
+    if not np.isfinite(radii).all():
+        return False
+    # A right-hand helix advances its crest by +2π per pitch. The first
+    # angular harmonic is independent of export azimuth and rejects rings.
+    harmonic = radii.reshape(-1, len(angles)) @ np.exp(1j * angles) / len(angles)
+    if np.min(np.abs(harmonic)) < 0.06 * pitch:
+        return False
+    phases = np.unwrap(np.angle(harmonic))
+    expected = 2 * np.pi * (heights - heights[0]) / pitch
+    return np.ptp(phases - expected) <= np.radians(18)
+
+
 def check_thread_mating(stud, nut, pitch):
     """Sample a right-hand, single-start screw-in along the exported Z axes."""
     from manifold3d import Error
@@ -361,6 +403,8 @@ def check_thread_mating(stud, nut, pitch):
     for label, mesh in (("stud", stud), ("nut", nut)):
         if not mesh.is_volume:
             return False, f"{label} is not a closed positive-volume mesh"
+        if not helical_profile(mesh, pitch):
+            return False, f"{label} lacks a measurable right-hand single-start {pitch:g} mm lead"
         solid = _manifold(mesh)
         if solid.status() != Error.NoError or solid.is_empty():
             return False, f"cannot validate {label}: {solid.status()}"
@@ -406,7 +450,9 @@ def check_thread_mating(stud, nut, pitch):
 
 
 def _hole_matches(hole, requirement, step):
-    if abs(hole["d"] - requirement["d"]) > requirement.get("tol", 0.15):
+    tolerance = requirement.get("tol", 0.15)
+    if (abs(hole["d"] - requirement["d"]) > tolerance or
+            hole["usable"] + 0.00004 < requirement["d"] - tolerance):
         return False
     if not (hole["open_lo"] or hole["open_hi"]):
         return False

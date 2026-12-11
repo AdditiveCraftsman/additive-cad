@@ -14,6 +14,7 @@ import json
 import math
 from pathlib import Path
 import statistics as st
+import sys
 
 
 def _number(value, field, *, allow_zero=False):
@@ -153,6 +154,10 @@ def load_profile(path):
         data = json.load(stream, parse_float=_profile_float, parse_constant=_profile_float)
     if not isinstance(data, dict):
         raise ValueError("profile must contain a JSON object")
+    for key in ("slip", "snug", "press", "tab_slip", "nut"):
+        value = data.get(key)
+        if value is not None and (type(value) not in (int, float) or not 0 <= value <= sys.float_info.max):
+            raise ValueError(f"{key}: clearance must be a finite nonnegative number or null")
     return Profile(data)
 
 

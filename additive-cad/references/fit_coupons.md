@@ -32,6 +32,7 @@ python /mnt/skills/user/additive-cad/scripts/fit_calibrate.py measurements.csv p
 ```
 Output: hole/pin offset (printed minus modelled, judged on features >= 3 mm), `slip`, `snug`, `press`, `tab_slip`, `nut`
 clearances, plus warnings (offset varies by size, no clearance qualified).
+Loaded profile fit clearances must be finite nonnegative JSON numbers or null for an unqualified fit.
 A filled-in diameter must be finite and positive. A filled-in fit row needs a finite, nonnegative clearance.
 Blank values are optional measurements. Invalid numeric data reports its CSV line and leaves the output profile
 untouched. An offset requires at least three distinct nominal sizes of 3 mm or more. Repeats at the same size

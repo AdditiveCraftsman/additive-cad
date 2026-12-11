@@ -71,6 +71,52 @@ class AuditTests(unittest.TestCase):
                 self.assertIn("count or at least one position", text)
         self.verdict(True, gates.assert_spec, {"holes": [{"d": 4, "count": 0}]})
 
+    def test_equal_area_hexagon_is_not_a_round_bore(self):
+        import math
+        from build123d import RegularPolygon, extrude
+        radius = 2.25 * math.sqrt(math.pi / (1.5 * math.sqrt(3)))
+        self.solid(Box(20, 20, 8) - Pos(0, 0, -5) * extrude(RegularPolygon(radius, 6), amount=10))
+        self.verdict(False, gates.assert_spec, {"holes": [{"d": 4.5, "count": 1}]})
+        self.solid(Box(20, 20, 8) - Cylinder(2.25, 10))
+        self.verdict(True, gates.assert_spec, {"holes": [{"d": 4.5, "count": 1}]})
+
+    def test_round_faceting_must_still_allow_requested_diameter(self):
+        import math
+        from build123d import RegularPolygon, extrude
+        sides = 16
+        radius = 2.25 * math.sqrt(2 * math.pi / (sides * math.sin(2 * math.pi / sides)))
+        polygon = extrude(RegularPolygon(radius, sides), amount=10)
+        self.solid(Box(20, 20, 8) - Pos(0, 0, -5) * polygon)
+        for tolerance, expected in ((0.15, True), (0.01, False)):
+            self.verdict(expected, gates.assert_spec, {"holes": [{"d": 4.5, "count": 1, "tol": tolerance}]})
+
+    def test_loaded_clearances_reject_invalid_values_and_preserve_null(self):
+        path = self.tmp / "profile.json"
+        for key in ("slip", "snug", "press", "tab_slip", "nut"):
+            for value in (-0.4, True, "smooth", "0.2", [], {}, 10**400):
+                path.write_text(json.dumps({key: value}))
+                with self.assertRaises(ValueError):
+                    fit_calibrate.load_profile(path)
+        path.write_text('{"slip":null,"snug":0,"nut":0.4}')
+        profile = fit_calibrate.load_profile(path)
+        self.assertEqual((profile.slip, profile.snug, profile.nut), (None, 0, 0.4))
+
+    def test_wrong_mating_coupon_dimensions_fail(self):
+        from coupon_checks import check_mating_coupons
+        for diameter in (5, 6):
+            self.solid(Cylinder(diameter / 2, 14))
+            self.path.replace(self.tmp / "peg_6mm.stl")
+            self.solid(Box(9, 3, 10))
+            self.path.replace(self.tmp / "tab_10x3.stl")
+            with self.assertRaisesRegex(ValueError, "peg_6mm" if diameter == 5 else "tab_10x3"):
+                check_mating_coupons(self.tmp)
+        self.solid(Box(10, 3, 10))
+        self.path.replace(self.tmp / "tab_10x3.stl")
+        self.solid(Cylinder(3, 20))
+        self.path.replace(self.tmp / "m6_stud.stl")
+        with self.assertRaisesRegex(ValueError, "m6_stud"):
+            check_mating_coupons(self.tmp)
+
     def test_sealed_void_cannot_satisfy_either_opening_type(self):
         cavity = trimesh.creation.cylinder(radius=2, height=4, sections=64)
         cavity.invert()
@@ -480,6 +526,17 @@ class AuditTests(unittest.TestCase):
             pin_leaf += Pos(6.5, 10.1, -0.65) * Box(3, 2.4, 0.5)
         return pin_leaf, knuckle_leaf
 
+    def test_hinge_rejects_thin_and_thick_plate_away_from_barrel(self):
+        from specs2 import hinge_motion
+        fixed, moving = self.motion_hinge_fixture()
+        removal = Pos(-26, 15, 3) * Box(36, 32, 4)
+        addition = Pos(30, 15, 3) * Box(16, 20, 2)
+        for leaves in ([fixed - removal, moving], [fixed, moving + addition]):
+            self.solid(Compound(leaves))
+            passed, detail = hinge_motion({"hinge": self.path})
+            self.assertFalse(passed, detail)
+            self.assertIn("leaf thickness", detail)
+
     def test_unequal_hinge_leaves_preserve_span_but_fail_individual_lengths(self):
         from specs2 import hinge_gap, hinge_motion
 
@@ -554,6 +611,18 @@ class AuditTests(unittest.TestCase):
         valid, detail = thread_mate(paths)
         self.assertTrue(valid, detail)
         self.assertIn("241 poses", detail)
+
+    def test_unthreaded_steps_fail_thread_profile(self):
+        from specs2 import thread_profiles
+        stud = Pos(0, 0, 10) * Cylinder(2.4, 20) + Pos(0, 0, 2.75) * Cylinder(2.95, 5.5)
+        nut = Pos(0, 0, 4) * (Cylinder(6, 8) - Cylinder(2.6, 10)) - Pos(0, 0, 3) * Cylinder(3.15, 6)
+        real_stud, real_nut = self.thread_pair()
+        for bolt, ring, expected in ((stud, real_nut, "bolt"), (real_stud, nut, "nut")):
+            paths, bolt_mesh, ring_mesh = self.thread_meshes(bolt, ring)
+            self.assertFalse(gates.check_thread_mating(bolt_mesh, ring_mesh, 1.0)[0])
+            ok, detail = thread_profiles(paths)
+            self.assertFalse(ok, detail)
+            self.assertIn(expected + " lacks", detail)
 
     def test_thread_mating_rejects_wrong_pitch(self):
         _, stud, nut = self.thread_meshes(*self.thread_pair(nut_pitch=0.8))

@@ -81,7 +81,9 @@ how it was authored. STEP comparison cannot establish the modeller's edit histor
 T5a requires 90° of motion from flat in at least one direction. The grader finds the Y axis using matching
 pin and bore sections. For each leaf it measures the outward X reach from the nominal barrel edge
 (4 mm from that axis) to the outer tip and requires 40 ± 0.3 mm on opposite sides. It then checks
-the relative rotation of the two rigid bodies. It requires at least 0.25 mm
+the flat plate beyond 16 mm from the pin axis. A full-width region inset 0.3 mm from the free edges
+must contain the 2.7 mm minimum plate and stay within 3.3 mm total thickness. Its underside must sit
+within 0.3 mm of the nominal bed plane. The grader then checks the relative rotation of the two rigid bodies. It requires at least 0.25 mm
 clearance at rest and throughout the qualifying sweep. Between poses, it bounds the maximum possible change in
 clearance from the rotation angle and the moving part's radius. An interval that still cannot be verified at
 0.05° resolution fails. The evaluation applies to the exported geometry. It does not measure printed motion,

@@ -36,12 +36,18 @@ def _centered_thread(path):
 
 
 def thread_profiles(paths):
-    bolt_min, bolt_max = _bolt_radii(_centered_thread(paths["bolt"]))
-    nut_min, nut_max = _nut_radii(_centered_thread(paths["nut"]))
+    from gates import helical_profile
+    bolt = _centered_thread(paths["bolt"])
+    nut = _centered_thread(paths["nut"])
+    bolt_min, bolt_max = _bolt_radii(bolt)
+    nut_min, nut_max = _nut_radii(nut)
     bolt_ok = 2.75 <= bolt_max <= 3.01 and 2.15 <= bolt_min <= 2.65 and bolt_max - bolt_min > 0.25
     nut_ok = 2.2 <= nut_min <= 2.75 and 3.0 <= nut_max <= 3.45 and nut_max - nut_min > 0.25
     clearance = 2 * (nut_max - bolt_max)
     clearance_ok = abs(clearance - 0.4) <= 0.05
+    for name, mesh in (("bolt", bolt), ("nut", nut)):
+        if not helical_profile(mesh):
+            return False, f"{name} lacks a measurable right-hand single-start 1 mm lead"
     return bolt_ok and nut_ok and clearance_ok, (
         f"bolt radii {bolt_min:.3f}–{bolt_max:.3f}, nut bore radii {nut_min:.3f}–{nut_max:.3f} mm, "
         f"diametral crest-to-groove clearance {clearance:.3f} mm (want 0.40 ± 0.05)")
@@ -171,6 +177,29 @@ def hinge_motion(paths):
     fixed, moving = [_manifold(bodies[i]).translate(tuple(-pivot)) for i in (owner, 1 - owner)]
     if any(body.status() != Error.NoError or body.is_empty() for body in (fixed, moving)):
         return False, "could not convert both hinge leaves to solids"
+    # Beyond the knuckles both leaves must have a flat, 3 mm thick plate.
+    # Compare a full-width working region, leaving 0.3 mm at the free edges.
+    from manifold3d import Manifold
+    for leaf, edge in zip(bodies, edges):
+        sign = np.sign(edge)
+        x0, x1 = sorted((16 * sign, edge - 0.3 * sign))
+        y0, y1 = mesh.bounds[:, 1] - pivot[1]
+        y0 += 0.3
+        size = (x1 - x0, y1 - y0 - 0.3)
+        solid = _manifold(leaf).translate(tuple(-pivot))
+        region = Manifold.cube((*size, mesh.extents[2] + 2)).translate(
+            (x0, y0, mesh.bounds[0, 2] - pivot[2] - 1))
+        plate = region ^ solid
+        if plate.status() != Error.NoError or plate.is_empty():
+            return False, "leaf thickness: missing working plate"
+        bounds = plate.bounding_box()
+        bottom, top = bounds[2], bounds[5]
+        if abs(bottom + 4) > 0.30001 or abs(top - bottom - 3) > 0.30001:
+            return False, f"leaf thickness {top - bottom:.3f} mm or bed position outside tolerance"
+        required = Manifold.cube((*size, 2.7)).translate((x0, y0, bottom))
+        missing = required - plate
+        if missing.status() != Error.NoError or missing.volume() > 1e-5:
+            return False, "leaf thickness below 2.7 mm within the flat working plate"
     radius = np.linalg.norm(bodies[1 - owner].vertices[:, [0, 2]] - pivot[[0, 2]], axis=1).max()
     details = []
     for direction in (1, -1):

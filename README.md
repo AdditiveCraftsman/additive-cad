@@ -42,9 +42,9 @@ Edit it to list your printers' **usable** build volumes in mm. The bed-fit check
 ## Calibrate fits (optional, needs calipers)
 
 ```
-python -I additive-cad/scripts/fit_coupons.py coupons/      # STL+STEP coupons + measurements_template.csv
+.venv-cad/bin/python -I additive-cad/scripts/fit_coupons.py coupons/      # STL+STEP coupons + measurements_template.csv
 # print, measure, fill in the CSV
-python -I additive-cad/scripts/fit_calibrate.py measurements.csv profile_myprinter_pla.json --name MyPrinter-PLA
+.venv-cad/bin/python -I additive-cad/scripts/fit_calibrate.py measurements.csv profile_myprinter_pla.json --name MyPrinter-PLA
 ```
 
 Protocol and limits: [`additive-cad/references/fit_coupons.md`](additive-cad/references/fit_coupons.md). One profile per printer × material × nozzle.
@@ -60,7 +60,7 @@ Claude writes the spec, builds, exports, runs the gates, and only then delivers 
 The gate tools also work on their own, on any STL:
 
 ```
-python -I additive-cad/scripts/gates.py part.stl          # exit code 0 = pass
+.venv-cad/bin/python -I additive-cad/scripts/gates.py part.stl          # exit code 0 = pass
 ```
 
 ## Repo layout
@@ -98,7 +98,7 @@ The spec comes from the request, never from the finished model, so the check can
 [`examples/pi-wall-plate/`](examples/pi-wall-plate/) has the build script, the STL and STEP, and the full gate output. Run it yourself:
 
 ```
-python -I examples/pi-wall-plate/build.py      # exit code 0 = all gates pass
+.venv-cad/bin/python -I examples/pi-wall-plate/build.py      # exit code 0 = all gates pass
 ```
 
 ```
@@ -129,7 +129,7 @@ also measures the requested total diametral clearance. Printed fit and turning f
 - `evals/`: an 8-tier ladder, from a simple plate up to thread pairs, a print-in-place hinge, swept elbows and edits to existing STEP files. Each case was run by a fresh agent that saw only the skill and the request. A separate grader then checked the result against specs written before generation. Reference solutions confirm that each spec accepts a correct part. See [`evals/README.md`](evals/README.md).
 
 ```
-python -I evals/regress.py /tmp/reg        # exit code 1 on any failure
+.venv-cad/bin/python -I evals/regress.py /tmp/reg        # exit code 1 on any failure
 ```
 
 ## Limits (read before trusting a part)

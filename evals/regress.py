@@ -283,7 +283,9 @@ def _():
     o = tempfile.mkdtemp(prefix="fc_reg_", dir=pathlib.Path.cwd())
     subprocess.run([sys.executable, "-I", str(root/"scripts/fit_coupons.py"), o], check=True, capture_output=True)
     from grade import _validate_pair
+    from coupon_checks import check_mating_coupons
     coupon_dir = pathlib.Path(o)
+    check_mating_coupons(coupon_dir)
     expected = {"hole_ladder", "pin_ladder", "clearance_ladder", "peg_6mm", "slot_ladder", "tab_10x3",
                 "m6_stud", *(f"m6_nut_c{c}" for c in ("0.2", "0.3", "0.4", "0.5", "0.6"))}
     for ext in ("*.stl", "*.step"):

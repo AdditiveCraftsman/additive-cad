@@ -1,5 +1,26 @@
 # Engineering audit of additive-cad
 
+## Second review of PR #1 · 2026-12-10
+
+The following controls address the six findings against `eb1fdf9`.
+
+| Finding | Change and verification |
+|---|---|
+| An axisymmetric stepped stud and nut passed the screw-in test. | The evaluator and the shared mating gate measure the angular advance of a single-start right-hand radial profile on each part before accepting its clearance. Pairing a stepped stud with a real nut and a stepped nut with a real stud fails. Independently rotated nominal threads still pass. |
+| Equal-area hexagons passed as Ø4.5 mm openings. | Section vertices and intervening edges must stay within the documented roundness allowance, and the measured inscribed diameter must meet the requested lower limit. Tests cover an equal-area hexagon, a nominal bore and a 16-sided export with loose and tight diameter tolerances. |
+| The hinge grader accepted 1 mm plates. | Each leaf's flat working region must contain the minimum 2.7 mm plate, fit within the maximum 3.3 mm thickness and meet the bed position allowance. Regressions thin one leaf and thicken the other in separate fixtures. |
+| Invalid loaded fit clearances reached design scripts. | The JSON loader enforces finite nonnegative numeric values or null for all five fit fields. Tests include negative numbers, Booleans, numeric strings, labels, containers, out-of-range integers, zero and null. |
+| The coupon suite accepted a Ø5 mm peg labelled Ø6 mm. | The suite checks peg and tab cross-section dimensions and areas at three working heights, plus stud height, root and crest radii and lead. Undersized peg and tab fixtures and a plain cylindrical stud fail. |
+| Copying the README commands could select global Python. | The coupon, calibration, gate, example and regression commands now invoke the interpreter that installed the documented dependencies. This correction was verified by inspection. |
+
+| Windows x64 / CPython 3.12.16 | Regression checks | Adversarial tests | Freshly generated deliveries |
+|---|---|---|---|
+| build123d 0.11.1 / trimesh 4.12.2 | [24/24](audit-evidence/pr1-r2-11-reg.txt) | [119/119](audit-evidence/pr1-r2-11-audit.txt) | [15/15](audit-evidence/pr1-r2-11-grade.txt) |
+| build123d 0.12.0 / trimesh 4.12.2 | [24/24](audit-evidence/pr1-r2-12-reg.txt) | [119/119](audit-evidence/pr1-r2-12-audit.txt) | [15/15](audit-evidence/pr1-r2-12-grade.txt) |
+| build123d 0.13.0 / trimesh 5.2.2 | [24/24](audit-evidence/pr1-r2-13-reg.txt) | [119/119](audit-evidence/pr1-r2-13-audit.txt) | [15/15](audit-evidence/pr1-r2-13-grade.txt) |
+
+Each regression run recorded six additional library observations. The headless Edge viewer also passed the rendering, orbit, part-switching and dimension checks. Thread lead, bore shape and mating coupon sections are sampled measurements. Hinge thickness is checked in the flat region beyond the knuckles. Printed engagement and fit still require physical specimens.
+
 ## PR #1 review corrections · 2026-12-10
 
 The review found three cases that the previous qualification accepted. A sealed Ø4 × 4 mm cylindrical void inside a 20 × 20 × 10 mm block fulfilled a blind-or-through bore request. A hole entry with neither a count nor a position silently requested zero holes. An empty position list skipped the check altogether. Moving the nominal hinge's tips from −44/+44 mm to −28/+60 mm preserved its span, clearance and travel despite changing the two 40 mm leaves to 24 and 56 mm.

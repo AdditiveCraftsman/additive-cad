@@ -31,6 +31,11 @@ The M6 × 1 external template has a 4.7732 mm root diameter. The 4.9175 mm inter
 
 ## Thread Templates (verified)
 
+The thread gate measures radial profiles at 32 azimuths and eight axial levels per pitch within the
+working span. The first angular harmonic must have amplitude of at least 0.06 times pitch and its phase
+must follow the specified right-hand lead within an 18° peak-to-peak error. This rejects unthreaded
+steps, concentric rings and inconsistent lead before collision testing. It is a sampled mesh check.
+
 The M6 × 1 template is checked with `check_thread_mating` from `scripts/gates.py`. It aligns the
 exported vertical axes using the XY bounds, searches starting azimuths at 15° intervals, then keeps a
 single phase and a right-hand lead of one pitch per turn. The nut travels from first contact to the

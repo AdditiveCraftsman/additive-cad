@@ -43,6 +43,10 @@ ok = assert_spec("pi_mount.stl", {
 - `open: "+"` or `"-"` requires a single opening on the specified side. Omitting `through` defaults to
   a through-hole unless `open` is set.
 - There is no fixed minimum bore diameter. Detection depends on exported polygon detail, five-decimal-place slice endpoint matching, circularity and axial sampling (24–160 planes). A very shallow pocket can lie between planes.
+- Roundness uses both vertices and the closest points on the intervening edges. Each sampled radius
+  must lie within 2.5% of the area-equivalent radius plus 0.00002 mm for rounded section coordinates.
+  The narrowest sampled centred diameter of a bore must also meet the requested diameter minus its tolerance
+  (with 0.00004 mm coordinate allowance). Coarsely faceted exports can therefore fail tight fits.
 - Depth is estimated from sampled axial sections. Ray intersections separate blocked spans between samples.
   Opening checks use axis-aligned rays and a local end window of 1 mm or one slice interval, whichever
   is larger. Closely spaced cavity walls and complex transitions can require a separate cross-section check.
