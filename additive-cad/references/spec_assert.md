@@ -34,7 +34,7 @@ ok = assert_spec("pi_mount.stl", {
   overlapping tolerances, the gate finds an assignment across the whole axis.
 - An explicit `count` requires exactly that many bores matching the entry's diameter, depth and opening filters
   on the axis. If fewer positions are listed than the count, the remaining bores may be anywhere on that axis.
-  Omit `count` for a position-only requirement.
+  A position-only requirement needs at least one position. Use an explicit count of zero to require absence.
 - `strict_holes: True` scans X, Y and Z, including with an empty or omitted hole list. Every detected circular
   through-hole must be assigned to a requirement. Specify blind pockets explicitly when they matter to the design.
 - `through: True` requires both ends to open. A bore through one wall into a cavity counts as through.

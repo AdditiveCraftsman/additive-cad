@@ -158,6 +158,16 @@ def hinge_motion(paths):
         owner, pivot = _hinge_axis(bodies, mesh.bounds[0, 1], mesh.extents[1])
     except ValueError as error:
         return False, f"hinge axis: {error}"
+    # Measure from the nominal 4 mm barrel radius to each leaf's outer edge.
+    # Sorting by the outward reach makes this independent of STL body order.
+    edges = []
+    for leaf in bodies:
+        offsets = leaf.bounds[:, 0] - pivot[0]
+        edges.append(offsets[np.argmax(np.abs(offsets))])
+    left, right = sorted(edges)
+    lengths = (-left - 4.0, right - 4.0)
+    if any(abs(length - 40.0) > 0.3 for length in lengths):
+        return False, f"leaf lengths {lengths[0]:.2f}, {lengths[1]:.2f} mm (each requires 40 ± 0.3 mm)"
     fixed, moving = [_manifold(bodies[i]).translate(tuple(-pivot)) for i in (owner, 1 - owner)]
     if any(body.status() != Error.NoError or body.is_empty() for body in (fixed, moving)):
         return False, "could not convert both hinge leaves to solids"

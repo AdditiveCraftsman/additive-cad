@@ -63,6 +63,20 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(actual, expected, transcript.getvalue())
         return transcript.getvalue()
 
+    def test_hole_requirement_needs_a_count_or_positions(self):
+        self.mesh(box((12, 12, 12)))
+        for hole in ({"d": 4}, {"d": 4, "at": []}):
+            with self.subTest(hole=hole):
+                text = self.verdict(False, gates.assert_spec, {"holes": [hole]})
+                self.assertIn("count or at least one position", text)
+        self.verdict(True, gates.assert_spec, {"holes": [{"d": 4, "count": 0}]})
+
+    def test_sealed_void_cannot_satisfy_either_opening_type(self):
+        cavity = trimesh.creation.cylinder(radius=2, height=4, sections=64)
+        cavity.invert()
+        self.mesh(box((20, 20, 10)), cavity)
+        self.verdict(False, gates.assert_spec, {"holes": [{"d": 4, "count": 1, "through": None}]})
+
     def test_invalid_specification_cannot_pass(self):
         self.mesh(box((10, 10, 10)))
         for spec in ({"bbx": [1, 2, 3]}, {"bbox": [10]}, {"tol": float("inf")},
@@ -465,6 +479,19 @@ class AuditTests(unittest.TestCase):
             pin_leaf += Pos(3, 9, -0.15) * Box(10, 1.5, 1.1)
             pin_leaf += Pos(6.5, 10.1, -0.65) * Box(3, 2.4, 0.5)
         return pin_leaf, knuckle_leaf
+
+    def test_unequal_hinge_leaves_preserve_span_but_fail_individual_lengths(self):
+        from specs2 import hinge_gap, hinge_motion
+
+        self.solid(Compound(self.motion_hinge_fixture()))
+        mesh = trimesh.load_mesh(self.path)
+        outer_edges = abs(mesh.vertices[:, 0]) > 43.9
+        mesh.vertices[outer_edges, 0] += 16
+        mesh.export(self.path)
+        self.assertTrue(hinge_gap({"hinge": self.path})[0])
+        passed, detail = hinge_motion({"hinge": self.path})
+        self.assertFalse(passed, detail)
+        self.assertIn("24.00, 56.00", detail)
 
     def test_hinge_motion_accepts_one_direction_with_translated_axis(self):
         from specs2 import hinge_motion

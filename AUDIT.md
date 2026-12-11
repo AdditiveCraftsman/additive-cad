@@ -1,5 +1,21 @@
 # Engineering audit of additive-cad
 
+## PR #1 review corrections · 2026-12-10
+
+The review found three cases that the previous qualification accepted. A sealed Ø4 × 4 mm cylindrical void inside a 20 × 20 × 10 mm block fulfilled a blind-or-through bore request. A hole entry with neither a count nor a position silently requested zero holes. An empty position list skipped the check altogether. Moving the nominal hinge's tips from −44/+44 mm to −28/+60 mm preserved its span, clearance and travel despite changing the two 40 mm leaves to 24 and 56 mm.
+
+The gate now requires an opening on every matched bore and a count or at least one position on every hole entry. An explicit zero count still checks for absence. T5a measures the two outward leaf lengths independently from opposite edges of the nominal Ø8 mm barrel, using the measured pin axis and a 0.3 mm length tolerance. Three new regression tests cover these findings.
+
+The coupon regression now generates its files in a fresh subdirectory on every invocation. The Pi example resolves from the evaluation checkout, independently of the installed skill path. To exercise both fixes, each matrix run used a separate copy of the skill with no adjacent examples and a stale STEP file in the old coupon directory. Each run generated all 12 STL/STEP pairs in its new directory and checked the repository's Pi example.
+
+| build123d / trimesh | Regression checks | Adversarial tests | Reference deliveries rebuilt and graded |
+|---|---|---|---|
+| 0.11.1 / 4.12.2 | [24/24](audit-evidence/pr1-11-reg.txt) | [113/113](audit-evidence/pr1-11-audit.txt) | [15/15](audit-evidence/pr1-11-grade.txt) |
+| 0.12.0 / 4.12.2 | [24/24](audit-evidence/pr1-12-reg.txt) | [113/113](audit-evidence/pr1-12-audit.txt) | [15/15](audit-evidence/pr1-12-grade.txt) |
+| 0.13.0 / 5.2.2 | [24/24](audit-evidence/pr1-13-reg.txt) | [113/113](audit-evidence/pr1-13-audit.txt) | [15/15](audit-evidence/pr1-13-grade.txt) |
+
+All three runs used Windows x64 and CPython 3.12.16. Each regression run also recorded six library observations. The separate headless Edge smoke test rendered 25,754 foreground pixels and passed orbit, part-switching and dimension checks. The software and physical limits recorded below still apply.
+
 ## Software closeout · 2026-12-09
 
 The original checkout at `1703e64` passed its existing suite despite accepting intersecting parts and invalid deliveries. The baseline findings and reproductions below are historical. The audit branch now rejects the reproduced counterexamples and accepts all 15 generated nominal deliveries. This closeout covers the shipped software, fixtures and documented contracts on the configurations listed below.

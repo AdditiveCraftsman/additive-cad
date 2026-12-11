@@ -408,6 +408,8 @@ def check_thread_mating(stud, nut, pitch):
 def _hole_matches(hole, requirement, step):
     if abs(hole["d"] - requirement["d"]) > requirement.get("tol", 0.15):
         return False
+    if not (hole["open_lo"] or hole["open_hi"]):
+        return False
     through = requirement.get("through", "open" not in requirement)
     if through is True and not hole["through"]:
         return False
@@ -559,6 +561,8 @@ def _validate_spec(spec):
                 number(entry.get("pos_tol", 0.3), "pos_tol", 0)
                 if not isinstance(entry.get("at", []), (list, tuple, np.ndarray)):
                     raise ValueError("hole positions require a sequence of XY pairs")
+                if "count" not in entry and len(entry.get("at", [])) == 0:
+                    raise ValueError("hole requirement needs a count or at least one position")
                 for position in entry.get("at", []):
                     vector(position, 2, "hole position")
             else:

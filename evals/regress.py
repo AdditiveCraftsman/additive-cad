@@ -1,12 +1,12 @@
 """Regression harness: extracts the REAL function blocks from the installed
 additive-cad skill and runs them. Usage: python regress.py <outdir>"""
 import re, sys, pathlib, traceback, os
-_ROOT = os.environ.get("ADDITIVE_CAD_ROOT", str(pathlib.Path(__file__).resolve().parent.parent / "additive-cad"))
+repo = pathlib.Path(__file__).resolve().parents[1]
+root = pathlib.Path(os.environ.get("ADDITIVE_CAD_ROOT", repo / "additive-cad")).resolve()
 
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 os.chdir(out)
 
-root = pathlib.Path(_ROOT)
 text = ''.join(p.read_text(encoding="utf-8") for p in [root/'SKILL.md', *sorted((root/'references').glob('*.md'))])
 blocks = re.findall(r"```python\n(.*?)```", text, re.S)
 def block_with(name):  # for code that still lives in markdown
@@ -279,7 +279,8 @@ def _():
 @test("fit_coupons: build, bodies, calibrate round trip")
 def _():
     import subprocess, csv, json
-    o = "fc_reg"; os.makedirs(o, exist_ok=True)
+    import tempfile
+    o = tempfile.mkdtemp(prefix="fc_reg_", dir=pathlib.Path.cwd())
     subprocess.run([sys.executable, "-I", str(root/"scripts/fit_coupons.py"), o], check=True, capture_output=True)
     from grade import _validate_pair
     coupon_dir = pathlib.Path(o)
@@ -338,7 +339,7 @@ def _():
 def _():
     from grade import _validate_pair
     from specs import pi_standoffs
-    stem = root.parent / "examples/pi-wall-plate/pi_plate"
+    stem = repo / "examples/pi-wall-plate/pi_plate"
     error = _validate_pair(stem.with_suffix(".stl"), stem.with_suffix(".step"), 1)
     assert error is None, error
     passed, detail = pi_standoffs(stem.with_suffix(".stl"), post_height=6)
