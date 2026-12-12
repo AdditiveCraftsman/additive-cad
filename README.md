@@ -102,15 +102,18 @@ The board sits on four 6 mm standoffs with 2.7 mm bores. Four 3.4 mm holes near 
 
 ### M6 thread engagement
 
-![Cutaway of the M6 stud and nut beside an axial section showing the 1 mm pitch between adjacent stud crests](docs/images/m6_cutaway.webp)
+<picture>
+  <source media="(max-width: 767px)" srcset="docs/images/m6_cutaway_mobile.webp">
+  <img src="docs/images/m6_cutaway.webp" alt="M6 stud and nut cutaway with an axial section showing the 1 mm thread pitch.">
+</picture>
 
-The section pairs the nominal M6 × 1 stud with the nut coupon marked 0.4 mm diametral clearance. The arrow spans one pitch. The screw-in regression checks right-hand insertion along a fixed phase in steps of at most 30°. Turning force and printed fit still need a bench test. [Thread geometry](additive-cad/references/threads.md)
+The section pairs the nominal M6 × 1 stud with the nut coupon designed with 0.4 mm diametral clearance. The arrow spans one pitch. The screw-in regression checks right-hand insertion along a fixed phase in steps of at most 30°. Turning force and printed fit still need a bench test. [Thread geometry](additive-cad/references/threads.md)
 
 ### What the bore check catches
 
-![Axial sections of two bores with the same gauge pin. The pin clears the left bore and intersects a thin shelf in the right bore.](docs/images/bore_comparison.webp)
+![Axial sections of two bores with the same gauge pin. The pin clears the left bore and intersects a thin shelf in the right bore. A magnified detail shows the overlap.](docs/images/bore_comparison.webp)
 
-Both holes have a nominal diameter of 4.50 mm in an 8 mm plate. The 4.35 mm pin represents the smallest acceptable opening for a ±0.15 mm tolerance. On the right, a 0.20 mm thick shelf projects into the pin’s path, even though the entrance looks clear. The red area marks the overlap. A defect entirely between sampled sections can still escape detection. [Audit findings and regression results](AUDIT.md)
+Both holes have a nominal diameter of 4.50 mm in an 8 mm plate. The 4.35 mm pin represents the smallest acceptable opening for a ±0.15 mm tolerance. On the right, a 0.20 mm thick shelf projects into the pin’s path, even though the entrance looks clear. The magnified detail shows the overlap in red. A defect entirely between sampled sections can still escape detection. [Audit findings and regression results](AUDIT.md)
 
 ## How it was tested
 
