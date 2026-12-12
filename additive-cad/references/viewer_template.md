@@ -20,32 +20,27 @@ bytes) on some parts — a second, independent reason to avoid the GLB path.
 ## Step 1 — Python: export indexed mesh data
 
 ```python
-import trimesh, fast_simplification, numpy as np, base64
+import base64
+import numpy as np
+import trimesh
 
-def mesh_to_indexed_b64(stl_path, target_reduction=0.95, agg=10):
-    mesh = trimesh.load(stl_path)
 
-    # Drop fillet-tessellation slivers, keep only real geometry
-    bodies = mesh.split(only_watertight=False)
-    real = [b for b in bodies if b.volume > 1.0]
-    if real:
-        mesh = real[0] if len(real) == 1 else trimesh.util.concatenate(real)
-
-    if len(mesh.faces) > 1000:
-        v, f = fast_simplification.simplify(
-            mesh.vertices.astype(np.float32), mesh.faces.astype(np.int32),
-            target_reduction=target_reduction, agg=agg)
-        mesh = trimesh.Trimesh(vertices=v, faces=f)
-
-    verts = mesh.vertices.astype(np.float32)
-    faces = mesh.faces.astype(np.uint16 if mesh.faces.max() < 65536 else np.uint32)
+def mesh_to_indexed_b64(stl_path):
+    mesh = trimesh.load_mesh(stl_path)
+    vertices = np.asarray(mesh.vertices, dtype="<f4")
+    faces = np.asarray(mesh.faces, dtype="<u2" if mesh.faces.max() < 65536 else "<u4")
     return {
-        "v":  base64.b64encode(verts.tobytes()).decode(),
-        "f":  base64.b64encode(faces.tobytes()).decode(),
-        "ft": "u16" if faces.dtype == np.uint16 else "u32",
-        "nf": len(mesh.faces),
+        "v": base64.b64encode(vertices.tobytes()).decode("ascii"),
+        "f": base64.b64encode(faces.tobytes()).decode("ascii"),
+        "ft": "u16" if faces.itemsize == 2 else "u32",
+        "nf": len(faces),
     }
 
+```
+
+Example use with two exported parts.
+
+```python
 parts = {
     "Emitter Mount":  mesh_to_indexed_b64("/home/claude/emitter.stl"),
     "Receiver Case":  mesh_to_indexed_b64("/home/claude/receiver.stl"),
@@ -54,7 +49,7 @@ for k, v in parts.items():
     print(f"{k}: {v['nf']} faces, {(len(v['v'])+len(v['f']))/1024:.0f}KB b64")
 ```
 
-Keep total embedding under ~200KB base64 across all parts.
+For an embedding over the host budget, provide the full STL and PNG instead of discarding geometry.
 
 ## Step 2 — React component (.jsx artifact)
 
@@ -121,10 +116,11 @@ export default function PartViewer() {
       color: 0x4aa3df, flatShading: true, shininess: 25,
       side: THREE.DoubleSide,
     }));
+    mesh.rotation.x = -Math.PI / 2;  // STL +Z becomes display +Y
     scene.add(mesh);
 
     const grid = new THREE.GridHelper(Math.max(size.x, size.y) * 2, 20, 0x555, 0x333);
-    grid.position.y = -size.y / 2; scene.add(grid);
+    grid.position.y = -size.z / 2; scene.add(grid);
 
     let rotY = 0.7, rotX = 0.45, dist = Math.max(size.x, size.y, size.z) * 2.6;
     let drag = false, px = 0, py = 0, ptd = 0;
@@ -188,7 +184,7 @@ export default function PartViewer() {
       el.removeEventListener("wheel", wh);
       el.removeEventListener("touchstart", ts); el.removeEventListener("touchmove", tm);
       el.removeEventListener("touchend", te);
-      geo.dispose(); renderer.dispose();
+      geo.dispose(); mesh.material.dispose(); grid.geometry.dispose(); grid.material.dispose(); renderer.dispose();
       if (el.parentNode === mount) mount.removeChild(el);
     };
   }, [active]);

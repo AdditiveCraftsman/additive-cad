@@ -1,0 +1,4 @@
+case              T deliv valid  spec print  report  att  detail
+t1a_box           1     Y     Y     n     Y missing    ?  Y-min wall at (12, -1, 6): 3.000 mm (want 2.00 ± 0.25) | Y-max wall at (12, -1, 6): 1.000 mm (want 2.00 ± 0.25) | Y-min wall at (12, -1, 15): 3.000 mm (want 2.00 ± 0.25) | Y-max wall at (12, -1, 15): 1.000 mm (want 2.00 ± 0.25) | Y-min wall at (12, -1, 24): 3.000 mm (want 2.00 ± 0.25) | 13 more
+
+funnel: delivered 1/1, valid 1/1, spec-pass 0/1, printable 0/1

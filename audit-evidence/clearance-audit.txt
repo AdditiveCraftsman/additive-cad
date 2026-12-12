@@ -1,0 +1,318 @@
+test_bed_accepts_flat_part (__main__.AuditTests.test_bed_accepts_flat_part) ... <checkout>\additive-cad\scripts\gates.py:19: ResourceWarning: unclosed file <_io.TextIOWrapper name='<temp>\\tmpnjn2ct_k\\bed.json' mode='r' encoding='utf-8'>
+  d = json.load(open(p))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+FAIL
+test_bed_preserves_exported_z (__main__.AuditTests.test_bed_preserves_exported_z) ... <checkout>\additive-cad\scripts\gates.py:19: ResourceWarning: unclosed file <_io.TextIOWrapper name='<temp>\\tmpsqmo43ln\\bed.json' mode='r' encoding='utf-8'>
+  d = json.load(open(p))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+FAIL
+test_blind_list_distinguishes_opposite_pockets (__main__.AuditTests.test_blind_list_distinguishes_opposite_pockets) ... FAIL
+test_blind_web_blocks_through_path (__main__.AuditTests.test_blind_web_blocks_through_path) ... FAIL
+test_body_inverted_detached_shell (__main__.AuditTests.test_body_inverted_detached_shell) ... FAIL
+test_body_print_gate_disconnected_half_mm_cube (__main__.AuditTests.test_body_print_gate_disconnected_half_mm_cube) ... <checkout>\additive-cad\scripts\gates.py:19: ResourceWarning: unclosed file <_io.TextIOWrapper name='<temp>\\tmpui4zg9n1\\bed.json' mode='r' encoding='utf-8'>
+  d = json.load(open(p))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+FAIL
+test_body_single_unit_cube (__main__.AuditTests.test_body_single_unit_cube) ... <checkout>\additive-cad\scripts\gates.py:19: ResourceWarning: unclosed file <_io.TextIOWrapper name='<temp>\\tmphxcysm6e\\bed.json' mode='r' encoding='utf-8'>
+  d = json.load(open(p))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+FAIL
+test_body_spec_counts_two_closed_solids (__main__.AuditTests.test_body_spec_counts_two_closed_solids) ... FAIL
+test_calibration_rejects_nonfinite_measurements (__main__.AuditTests.test_calibration_rejects_nonfinite_measurements) ... FAIL
+test_control_aligned_gap (__main__.AuditTests.test_control_aligned_gap) ... ok
+test_control_bed_allows_yaw (__main__.AuditTests.test_control_bed_allows_yaw) ... <checkout>\additive-cad\scripts\gates.py:19: ResourceWarning: unclosed file <_io.TextIOWrapper name='<temp>\\tmpsosm53ha\\bed.json' mode='r' encoding='utf-8'>
+  d = json.load(open(p))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_control_blind_top (__main__.AuditTests.test_control_blind_top) ... ok
+test_control_extra_z_hole_detected (__main__.AuditTests.test_control_extra_z_hole_detected) ... ok
+test_control_single_cube (__main__.AuditTests.test_control_single_cube) ... <checkout>\additive-cad\scripts\gates.py:19: ResourceWarning: unclosed file <_io.TextIOWrapper name='<temp>\\tmpeeove0i6\\bed.json' mode='r' encoding='utf-8'>
+  d = json.load(open(p))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_control_strict_unperforated_block (__main__.AuditTests.test_control_strict_unperforated_block) ... ok
+test_gap_accepts_known_clearance (__main__.AuditTests.test_gap_accepts_known_clearance) ... ok
+test_gap_contact_requires_zero_lower_bound (__main__.AuditTests.test_gap_contact_requires_zero_lower_bound) ... ok
+test_gap_excludes_containment_in_multibody_assembly (__main__.AuditTests.test_gap_excludes_containment_in_multibody_assembly) ... ok
+test_gap_excludes_intersection (__main__.AuditTests.test_gap_excludes_intersection) ... ok
+test_gap_excludes_thin_clearance (__main__.AuditTests.test_gap_excludes_thin_clearance) ... ok
+test_gap_limits_apply_to_global_minimum (__main__.AuditTests.test_gap_limits_apply_to_global_minimum) ... ok
+test_grader_accounts_for_missing_selected_case (__main__.AuditTests.test_grader_accounts_for_missing_selected_case) ... FAIL
+test_grader_rejects_invalid_step (__main__.AuditTests.test_grader_rejects_invalid_step) ... FAIL
+test_hinge_grader_crossed_bars (__main__.AuditTests.test_hinge_grader_crossed_bars) ... ok
+test_snap_box_changes_when_lip_projection_changes (__main__.AuditTests.test_snap_box_changes_when_lip_projection_changes) ... FAIL
+test_strict_axis_local_indices (__main__.AuditTests.test_strict_axis_local_indices) ... FAIL
+test_strict_empty_list (__main__.AuditTests.test_strict_empty_list) ... FAIL
+test_strict_unlisted_x_axis (__main__.AuditTests.test_strict_unlisted_x_axis) ... FAIL
+test_t2b_rejects_pockets_open_on_bottom (__main__.AuditTests.test_t2b_rejects_pockets_open_on_bottom) ... FAIL
+test_two_location_tolerances_cannot_reuse_one_hole (__main__.AuditTests.test_two_location_tolerances_cannot_reuse_one_hole) ... FAIL
+
+======================================================================
+FAIL: test_bed_accepts_flat_part (__main__.AuditTests.test_bed_accepts_flat_part)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 167, in test_bed_accepts_flat_part
+    self.verdict(True, gates.analyze_printability)
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: False != True : Bodies: 1 real (0 slivers filtered)
+Watertight: True
+Bounding box: 20.0 x 8.0 x 4.0 mm
+  fixture: TOO BIG
+  *** FAIL: does not fit any printer ***
+Overhangs >45deg (excluding bed-contact face): 0 (0.0%)
+Volume: 640.0mm3, PLA ~20% infill: ~0.4g
+Wall thickness: min=4.00 median=8.00mm
+
+VERDICT: FAIL — DO NOT DELIVER
+
+
+======================================================================
+FAIL: test_bed_preserves_exported_z (__main__.AuditTests.test_bed_preserves_exported_z)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 162, in test_bed_preserves_exported_z
+    self.verdict(False, gates.analyze_printability)
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : Bodies: 1 real (0 slivers filtered)
+Watertight: True
+Bounding box: 20.0 x 8.0 x 4.0 mm
+  fixture: OK
+Overhangs >45deg (excluding bed-contact face): 0 (0.0%)
+Volume: 640.0mm3, PLA ~20% infill: ~0.4g
+Wall thickness: min=4.00 median=8.00mm
+
+VERDICT: PASS
+
+
+======================================================================
+FAIL: test_blind_list_distinguishes_opposite_pockets (__main__.AuditTests.test_blind_list_distinguishes_opposite_pockets)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 106, in test_blind_list_distinguishes_opposite_pockets
+    self.assertEqual(sorted(h["opens"] for h in holes), ["+", "-"], holes)
+AssertionError: Lists differ: ['both'] != ['+', '-']
+
+First differing element 0:
+'both'
+'+'
+
+Second list contains 1 additional elements.
+First extra element 1:
+'-'
+
+- ['both']
++ ['+', '-'] : [{'center': [-0.0, -0.0], 'diameter': 3.999, 'depth': 10.0, 'through': True, 'opens': 'both'}]
+
+======================================================================
+FAIL: test_blind_web_blocks_through_path (__main__.AuditTests.test_blind_web_blocks_through_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 101, in test_blind_web_blocks_through_path
+    self.verdict(False, gates.assert_spec, {"holes": [{"d": 4, "count": 1}]})
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  holes d=4 axis Z: found 1 expected 1
+SPEC PASS
+
+
+======================================================================
+FAIL: test_body_inverted_detached_shell (__main__.AuditTests.test_body_inverted_detached_shell)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 86, in test_body_inverted_detached_shell
+    self.verdict(False, gates.assert_spec, {"bodies": 1})
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+SPEC PASS
+
+
+======================================================================
+FAIL: test_body_print_gate_disconnected_half_mm_cube (__main__.AuditTests.test_body_print_gate_disconnected_half_mm_cube)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 72, in test_body_print_gate_disconnected_half_mm_cube
+    self.verdict(False, gates.analyze_printability)
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : Bodies: 1 real (1 slivers filtered)
+  note: 1 sliver artifacts are normal on filleted parts
+Watertight: True
+Bounding box: 13.2 x 10.0 x 10.0 mm
+  fixture: OK
+Overhangs >45deg (excluding bed-contact face): 2 (8.3%)
+Volume: 1000.1mm3, PLA ~20% infill: ~0.6g
+Wall thickness: min=0.50 median=6.62mm
+  warn: 12 samples < 0.8mm (2-line min for 0.4mm nozzle)
+
+VERDICT: PASS
+
+
+======================================================================
+FAIL: test_body_single_unit_cube (__main__.AuditTests.test_body_single_unit_cube)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 80, in test_body_single_unit_cube
+    self.verdict(True, gates.analyze_printability)
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: False != True : Bodies: 0 real (1 slivers filtered)
+  *** FAIL: expected 1, got 0 — PART IS DISCONNECTED ***
+  -> Re-check §2b: embed sub-features >=1.5mm, don't fillet mating faces.
+  note: 1 sliver artifacts are normal on filleted parts
+Watertight: True
+Bounding box: 1.0 x 1.0 x 1.0 mm
+  fixture: OK
+Overhangs >45deg (excluding bed-contact face): 0 (0.0%)
+Volume: 1.0mm3, PLA ~20% infill: ~0.0g
+Wall thickness: min=1.00 median=1.00mm
+
+VERDICT: FAIL — DO NOT DELIVER
+
+
+======================================================================
+FAIL: test_body_spec_counts_two_closed_solids (__main__.AuditTests.test_body_spec_counts_two_closed_solids)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 76, in test_body_spec_counts_two_closed_solids
+    self.verdict(True, gates.assert_spec, {"bodies": 2})
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: False != True : PASS  watertight=True
+FAIL  bodies=1 vs 2
+SPEC FAIL
+
+
+======================================================================
+FAIL: test_calibration_rejects_nonfinite_measurements (__main__.AuditTests.test_calibration_rejects_nonfinite_measurements)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 242, in test_calibration_rejects_nonfinite_measurements
+    self.assertIsNone(profile["hole"], profile)
+AssertionError: {'offset': nan, 'spread': nan, 'n': 3, 'by_size': {'3': nan, '4': nan, '5': nan}} is not None : {'name': '', 'warnings': ['pin: fewer than 3 measurements; offset not computed', 'slip: no tested clearance qualified; extend the ladder upward or recheck printing', 'nut: no tested clearance qualified; extend the ladder upward or recheck printing'], 'hole': {'offset': nan, 'spread': nan, 'n': 3, 'by_size': {'3': nan, '4': nan, '5': nan}}, 'pin': None, 'snug': None, 'slip': None, 'press': None, 'tab_slip': None, 'nut': None}
+
+======================================================================
+FAIL: test_grader_accounts_for_missing_selected_case (__main__.AuditTests.test_grader_accounts_for_missing_selected_case)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 248, in test_grader_accounts_for_missing_selected_case
+    self.assertEqual([r["id"] for r in rows], ["t0a_plate"], result.stdout)
+AssertionError: Lists differ: [] != ['t0a_plate']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'t0a_plate'
+
+- []
++ ['t0a_plate'] : case             T deliv valid  spec print  att  detail
+
+funnel: delivered 0/0, valid 0/0, spec-pass 0/0, printable 0/0
+
+
+======================================================================
+FAIL: test_grader_rejects_invalid_step (__main__.AuditTests.test_grader_rejects_invalid_step)
+hole d=3.999 at (X,Y)=[-0.0, -0.0] depth=10.0 through=True opens=both
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 263, in test_grader_rejects_invalid_step
+    self.assertFalse(row["delivered"] and row["valid"], row)
+AssertionError: True is not false : {'id': 't0a_plate', 'tier': 0, 'delivered': True, 'attempts': '?', 'valid': True, 'spec': True, 'printable': True, 'detail': ''}
+
+======================================================================
+FAIL: test_snap_box_changes_when_lip_projection_changes (__main__.AuditTests.test_snap_box_changes_when_lip_projection_changes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 231, in test_snap_box_changes_when_lip_projection_changes
+    self.assertGreater(petg.volume, pla.volume + 1e-5,
+AssertionError: 16892.000000000007 not greater than 16892.000010000007 : PLA 16892.000000, PETG 16892.000000 mm3
+
+======================================================================
+FAIL: test_strict_axis_local_indices (__main__.AuditTests.test_strict_axis_local_indices)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 141, in test_strict_axis_local_indices
+    self.verdict(False, gates.assert_spec, {"holes": holes, "strict_holes": True})
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  holes d=4 axis Z: found 1 expected 1
+PASS  holes d=8 axis X: found 0 expected 0
+PASS  no unlisted through-holes on Z
+PASS  no unlisted through-holes on X
+SPEC PASS
+
+
+======================================================================
+FAIL: test_strict_empty_list (__main__.AuditTests.test_strict_empty_list)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 126, in test_strict_empty_list
+    self.verdict(False, gates.assert_spec, {"holes": [], "strict_holes": True})
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+SPEC PASS
+
+
+======================================================================
+FAIL: test_strict_unlisted_x_axis (__main__.AuditTests.test_strict_unlisted_x_axis)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 134, in test_strict_unlisted_x_axis
+    self.verdict(False, gates.assert_spec,
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  holes d=4 axis Z: found 1 expected 1
+PASS  no unlisted through-holes on Z
+SPEC PASS
+
+
+======================================================================
+FAIL: test_t2b_rejects_pockets_open_on_bottom (__main__.AuditTests.test_t2b_rejects_pockets_open_on_bottom)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 117, in test_t2b_rejects_pockets_open_on_bottom
+    self.verdict(False, gates.assert_spec, case["spec"])
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  bbox [40.0, 40.0, 10.0] vs [40.0, 40.0, 10.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  holes d=4.0 axis Z at (15, 15) (found [15.0, 15.0], d=4.00, depth=5.8)
+PASS  holes d=4.0 axis Z at (-15, 15) (found [-15.0, 15.0], d=4.00, depth=5.8)
+PASS  holes d=4.0 axis Z at (15, -15) (found [15.0, -15.0], d=4.00, depth=5.8)
+PASS  holes d=4.0 axis Z at (-15, -15) (found [-15.0, -15.0], d=4.00, depth=5.8)
+PASS  holes d=4.0 axis Z: found 4 expected 4
+SPEC PASS
+
+
+======================================================================
+FAIL: test_two_location_tolerances_cannot_reuse_one_hole (__main__.AuditTests.test_two_location_tolerances_cannot_reuse_one_hole)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 148, in test_two_location_tolerances_cannot_reuse_one_hole
+    self.verdict(False, gates.assert_spec, {"holes": [hole], "strict_holes": True})
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  holes d=2 axis Z at (-1.5, 0) (found [-0.0, -0.0], d=2.00, depth=10.0)
+PASS  holes d=2 axis Z at (1.5, 0) (found [-0.0, -0.0], d=2.00, depth=10.0)
+PASS  holes d=2 axis Z: found 2 expected 2
+PASS  no unlisted through-holes on Z
+SPEC PASS
+
+
+----------------------------------------------------------------------
+Ran 30 tests in 8.380s
+
+FAILED (failures=17)

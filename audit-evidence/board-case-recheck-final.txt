@@ -1,0 +1,29 @@
+fixture : nominal
+exit    : 0
+valid   : True
+spec    : True
+detail  :
+
+fixture : thin-floor
+exit    : 1
+valid   : True
+spec    : False
+detail  : floor near post (-18.75, -12): expected 3.00 ± 0.25 mm, found [0.0, 1.5]
+
+fixture : thick-wall
+exit    : 1
+valid   : True
+spec    : False
+detail  : X cavity span 40.500 mm (want 42.5 ± 0.25); walls 3.000 and 3.000 mm (want 2.00 ± 0.25)
+
+fixture : short-post
+exit    : 1
+valid   : True
+spec    : False
+detail  : post (18.75, 12) missing required material: 3.113 mm³, local bounds [39.635, 26.135, 6.5, 44.365, 30.865, 6.75]
+
+fixture : narrow-post
+exit    : 1
+valid   : True
+spec    : False
+detail  : post (18.75, 12) missing required material: 31.81 mm³, local bounds [39.635, 26.135, 3.0, 44.365, 30.865, 6.75]

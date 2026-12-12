@@ -1,0 +1,29 @@
+fixture : nominal
+exit    : 0
+valid   : True
+spec    : True
+detail  :
+
+fixture : translated
+exit    : 0
+valid   : True
+spec    : True
+detail  :
+
+fixture : radius4
+exit    : 1
+valid   : True
+spec    : False
+detail  : extra bezel material: 41.97 mm³, plate-relative bounds [-60.0, -40.0, 0.0, 60.0, 40.0, 3.0]
+
+fixture : deep-spot
+exit    : 1
+valid   : True
+spec    : False
+detail  : missing bezel material: 0.8 mm³, plate-relative bounds [45.0, 12.0, 2.25, 47.0, 14.0, 2.45]
+
+fixture : shifted-window
+exit    : 1
+valid   : True
+spec    : False
+detail  : missing bezel material: 18.9 mm³, plate-relative bounds [-42.0, 26.3, 2.25, 42.0, 26.8, 2.7] | extra bezel material: 41.7 mm³, plate-relative bounds [-41.7, -17.7, 2.0, 41.7, -17.2, 3.0]

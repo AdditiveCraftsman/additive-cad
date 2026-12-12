@@ -1,0 +1,17 @@
+fixture : nominal
+exit    : 0
+valid   : True
+spec    : True
+detail  :
+
+fixture : outer-recess
+exit    : 1
+valid   : True
+spec    : False
+detail  : missing cone wall material: 0.2727 mm³, local bounds [14.25, -1.0, 14.634, 14.633, 1.0, 15.4]
+
+fixture : inner-baffle
+exit    : 1
+valid   : True
+spec    : False
+detail  : extra material inside the passage or outside the cone wall: 16.43 mm³, local bounds [7.0, -1.5, 17.6, 14.077, 1.5, 18.4]

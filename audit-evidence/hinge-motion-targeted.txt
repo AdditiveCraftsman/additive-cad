@@ -1,0 +1,8 @@
+test_hinge_motion_accepts_one_direction_with_translated_axis (__main__.AuditTests.test_hinge_motion_accepts_one_direction_with_translated_axis) ... ok
+test_hinge_motion_rejects_clear_parts_without_pin_axis (__main__.AuditTests.test_hinge_motion_rejects_clear_parts_without_pin_axis) ... ok
+test_hinge_motion_rejects_intermediate_jams_despite_clear_endpoints (__main__.AuditTests.test_hinge_motion_rejects_intermediate_jams_despite_clear_endpoints) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 9.930s
+
+OK

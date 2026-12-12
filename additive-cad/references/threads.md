@@ -13,9 +13,9 @@ When printed threads ARE requested, use the helical sweep templates below.
 
 ---
 
-## Metric Thread Specifications (ISO 261)
+## Dimensions used by the internal-thread template
 
-| Size | Major Ø | Pitch | Minor Ø (ext) | Thread depth |
+| Size | Major Ø | Pitch | Minor Ø (internal) | Radial depth |
 |------|---------|-------|---------------|-------------|
 | M2   | 2.0mm   | 0.4mm | 1.567mm       | 0.217mm     |
 | M2.5 | 2.5mm   | 0.45mm| 2.013mm       | 0.244mm     |
@@ -27,12 +27,21 @@ When printed threads ARE requested, use the helical sweep templates below.
 
 ---
 
+The M6 × 1 external template has a 4.7732 mm root diameter. The 4.9175 mm internal bore comes from a separate formula. These template dimensions carry no thread-class certification.
+
 ## Thread Templates (verified)
 
-Verified on build123d 0.11 and 0.13 (dimensions, volume, single watertight body, and a
-coaxial mating test: clearance pair = 0.00 mm3 interference, oversize control = collision).
-Do NOT trust `volume > 0` as a check for threads; the previous templates passed it while
-being geometrically wrong.
+The thread gate measures radial profiles at 32 azimuths and eight axial levels per pitch within the
+working span. The first angular harmonic must have amplitude of at least 0.06 times pitch and its phase
+must follow the specified right-hand lead within an 18° peak-to-peak error. This rejects unthreaded
+steps, concentric rings and inconsistent lead before collision testing. It is a sampled mesh check.
+
+The M6 × 1 template is checked with `check_thread_mating` from `scripts/gates.py`. It aligns the
+exported vertical axes using the XY bounds, searches starting azimuths at 15° intervals, then keeps a
+single phase and a right-hand lead of one pitch per turn. The nut travels from first contact to the
+stud base, with no more than 30° between samples. Each sampled pose must stay within 0.01 mm³
+of mesh overlap. This is a geometric check on the exported meshes. It can miss interference between
+samples and does not measure printed fit or turning force.
 
 Rules baked into the code (each one caused a real failure):
 - `Helix` must be built OUTSIDE `BuildPart` (0.12+ raises RuntimeError inside it).
@@ -42,7 +51,7 @@ Rules baked into the code (each one caused a real failure):
 - External thread: helix stops 1 pitch short of each end (`length - 2*pitch`) so the thread runs out inside the body.
 - Internal thread: the groove must exit through BOTH faces (build 2 pitches longer each end, then trim with `&`). A groove that stops short leaves unthreaded end rings that block the bolt (a screw-in test found 4 mm3 of interference at every rotation).
 - ISO radii: external minor = D/2 - 0.6134P; internal minor = (D - 1.0825P)/2.
-- **Splitting clearance for a printed bolt+nut pair:** keep the bolt at nominal (`clearance=0`, so it also fits metal hardware) and put the whole 0.3-0.5 mm on the nut (`clearance=0.4`). Say which split you used. Verified by a screw-in test (nut turned and advanced one pitch per revolution): 0 mm3 interference.
+- **Splitting clearance for a printed stud and nut:** add the stud's diametral reduction and the nut's diametral enlargement to get the total. For the M6 × 1 reference use `clearance=0` on the stud and `clearance=0.4` on the nut. The evaluation checks the sampled crest-to-groove diameter difference against 0.40 ± 0.05 mm.
 - `clearance` is diametral: external tip shrinks, internal groove grows. Start at 0.3-0.4 for FDM.
 
 ```python
@@ -60,7 +69,7 @@ Signatures: `make_external_thread(major_d, pitch, length, clearance=0.0)` and
 import it so fixes reach every part.
 
 After building, always check: bbox diameter ~ major_d, length ~ length, and
-`mesh.split(only_watertight=False)` real-body count == 1 (SKILL.md §5).
+one material body in the exported STL using `analyze_printability` (SKILL.md §5).
 
 ---
 
@@ -103,28 +112,37 @@ def make_nut_trap(screw_size="M3", depth=None):
 
 ## Heat-Set Insert Pocket Template
 
+Match the insert model on the packaging. The cutter uses the installation bore diameter d3 and the
+minimum blind depth of insert length plus 1 mm from the Ruthex drawing. Check the same drawing's minimum
+wall thickness and leave a floor below a blind pocket. The cutter is centred at Z = 0. To put its opening on
+a top face, place the cutter centre half its depth below that face. [Ruthex RX-series datasheet, page 1](https://www.igo3d.com/mediafiles/Sonstiges/Ruthex/ruthex_Datenblatt_RX-Serie.pdf#page=1)
+
 ```python
 def make_insert_pocket(screw_size="M3", style="ruthex"):
-    """
-    Create a heat-set insert pocket.
-    Returns a Part to boolean-subtract from your design.
-    
-    style: "ruthex" (standard) or "voron" (wider)
-    """
-    INSERT_SPECS = {
-        "M2":   {"ruthex_d": 3.2, "depth": 3.5},
-        "M2.5": {"ruthex_d": 3.6, "depth": 4.0},
-        "M3":   {"ruthex_d": 4.0, "voron_d": 4.7, "depth": 5.8},
-        "M4":   {"ruthex_d": 5.6, "depth": 6.5},
+    """Return a centred blind-pocket cutter for the selected Ruthex insert."""
+    # Ruthex model, installation bore d3, insert length L (in mm).
+    inserts = {
+        ("M2", "ruthex"): ("RX-M2x4", 3.2, 4.0),
+        ("M2.5", "ruthex"): ("RX-M2.5x5.7", 4.0, 5.7),
+        ("M3", "ruthex"): ("RX-M3x5.7", 4.0, 5.7),
+        ("M3", "ruthex_short"): ("RX-M3Sx4.0", 4.0, 4.0),
+        ("M3", "voron"): ("RX-M3x5x4", 4.4, 4.0),
+        ("M4", "ruthex"): ("RX-M4x8.1", 5.6, 8.1),
+        ("M4", "ruthex_short"): ("RX-M4Sx4.0", 5.6, 4.0),
     }
-    spec = INSERT_SPECS[screw_size]
-    d = spec.get(f"{style}_d", spec["ruthex_d"])
-    
+    key = (screw_size, style)
+    if key not in inserts:
+        choices = ", ".join(model for model, _, _ in inserts.values())
+        raise ValueError(f"unsupported insert {screw_size!r} / {style!r}. Supported models: {choices}")
+    _, bore, length = inserts[key]
     with BuildPart() as pocket:
-        Cylinder(radius=d/2, height=spec["depth"])
-    
+        Cylinder(radius=bore / 2, height=length + 1, align=(Align.CENTER, Align.CENTER, Align.CENTER))
     return pocket.part
 ```
+
+Use `make_insert_pocket("M4", "ruthex_short")` for the 4.0 mm short insert. The `"voron"` style selects the
+listed Ruthex M3 model. For another vendor or variant, use its own installation drawing. Printed bore size
+and insert fit depend on the printer and material.
 
 ---
 

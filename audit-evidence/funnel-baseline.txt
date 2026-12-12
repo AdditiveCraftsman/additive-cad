@@ -1,0 +1,17 @@
+nominal: exit 0, body volume 5750.77332 mm³
+case              T deliv valid  spec print  report  att  detail
+t6a_funnel        6     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+outer-recess: exit 0, body volume 5750.00742 mm³
+case              T deliv valid  spec print  report  att  detail
+t6a_funnel        6     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+inner-baffle: exit 0, body volume 5767.50892 mm³
+case              T deliv valid  spec print  report  att  detail
+t6a_funnel        6     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1

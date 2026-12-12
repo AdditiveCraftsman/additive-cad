@@ -1,0 +1,8 @@
+test_circuit_board_case_accepts_nominal_and_translated_in_tolerance_parts (__main__.AuditTests.test_circuit_board_case_accepts_nominal_and_translated_in_tolerance_parts) ... ok
+test_circuit_board_case_rejects_bad_dimensions_that_keep_pilots (__main__.AuditTests.test_circuit_board_case_rejects_bad_dimensions_that_keep_pilots) ... ok
+test_circuit_board_case_rejects_local_floor_and_wall_defects (__main__.AuditTests.test_circuit_board_case_rejects_local_floor_and_wall_defects) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 4.145s
+
+OK

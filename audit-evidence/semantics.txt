@@ -1,0 +1,13 @@
+Through cylinder with through=False + exact depth:
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  holes d=4 axis Z: found 1 expected 1
+SPEC PASS
+Extra blind pocket in the presence of a declared through bore:
+hole d=3.999 at (X,Y)=[0.0, -0.0] depth=10.0 through=True opens=both
+hole d=2.999 at (X,Y)=[7.0, 0.0] depth=3.0 through=False opens=+
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  holes d=4 axis Z: found 1 expected 1
+PASS  no unlisted through-holes on Z
+SPEC PASS

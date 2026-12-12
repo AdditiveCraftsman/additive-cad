@@ -38,23 +38,20 @@ Design functional 3D-printable parts from natural language descriptions. Generat
 
 Axes: STL/world X right, Y away (plan view "top" = +Y), Z up; "toward the top" on a flat plate = +Y.
 
-Run once per session. Check first with a quick import test.
+Create a dedicated environment from the repository root. Use its interpreter for every CAD command.
+On Windows replace `.venv-cad/bin/python` with `.venv-cad/Scripts/python.exe`.
 
-```python
-try:
-    from build123d import *
-    import trimesh
-except ImportError:
-    import subprocess
-    subprocess.run(["pip", "install", "build123d>=0.11,<0.14", "trimesh>=4.12,<6", "numpy-stl",
-                    "manifold3d", "fast-simplification", "embreex", "rtree",
-                    "matplotlib", "--break-system-packages", "-q"])
+```sh
+python -m venv .venv-cad
+.venv-cad/bin/python -m pip install -r additive-cad/requirements.txt
+.venv-cad/bin/python -m pip check
 ```
 
-**Running locally (Claude Code on your own PC):**
-- Make a dedicated venv (`python -m venv .venv-cad`) and install the packages above into it; don't
-  use the global Python. A venv stores its own path: if you move it, recreate it.
-- Everything here works unchanged on build123d 0.11 through 0.13.
+For an installed skill, use the requirements file inside that skill directory. Continue to modelling
+only after both pip commands succeed. The ray checks use trimesh's rtree backend or an installed embreex backend.
+
+**Running locally**
+
 - **Name clash:** run scripts with `python -I` so a stray file in the script's folder (e.g. a scratch
   `bisect.py`) cannot replace a standard-library module.
 - **Paths:** code below uses `/mnt/skills/user/additive-cad` (where claude.ai installs skills). In
@@ -67,7 +64,7 @@ except ImportError:
 
 ## 2. build123d API Reference (v0.11-0.13)
 
-Tested range: build123d 0.11-0.13, trimesh 4.12-5.1. Note: `add()` is deprecated in favor of `insert()` (0.12+); `Helix` must be created outside `BuildPart` (0.12+).
+For tested build123d and trimesh version pairs, see the software closeout in AUDIT.md in the source repository. Note: `add()` is deprecated in favor of `insert()` (0.12+); `Helix` must be created outside `BuildPart` (0.12+).
 
 ### Critical Gotchas — Read Before Every Build
 
@@ -82,7 +79,7 @@ Tested range: build123d 0.11-0.13, trimesh 4.12-5.1. Note: `add()` is deprecated
 | 3MF export | `export_3mf(part)` ImportError | `Mesher()` class-based |
 | Fillet too large | radius >= half edge → crash | No max_fillet() in 0.11 |
 | **Fillet AFTER boolean** | `body = (a+b); fillet(body.edges())` → `ChFi3d_Builder:only 2 faces` or `BRep_API: command not done` | Fillet each primitive BEFORE combining. See §2b |
-| **Sliver artifacts** | Filleted unions export 5–9 phantom near-zero-volume bodies in STL | Filter by `volume > 1.0` after `mesh.split()`. See §2b |
+| **Sliver artifacts** | Counting every disconnected facet can inflate the body count | Use the §5 gate. Its body count ignores exactly zero-area triangles. |
 | **Extrude direction on a face** | Sketch on the BOTTOM face, `extrude(amount=-5)` goes INTO the part: posts fill holes and stick out the top | `amount` > 0 follows the face normal (down for a bottom face). Check the bbox |
 | **Cut before add** | `Hole(...)` then `extrude()` posts through it: the posts refill the hole, no error | Add all solids first, cut holes LAST, through everything (`depth` > part height) |
 | **BuildLine on a plane** | On build123d 0.13, `BuildLine(Plane.XZ)` with 2D tuples still produced a path in the XY plane (end at z=0) and `sweep` then raised `Null TopoDS_Shape` (0.11 honors the plane) | Use 3D points: `Line((0,0,0),(0,0,15))`, `ThreePointArc(p0, p_mid, p1)` |
@@ -189,7 +186,7 @@ extrude(amount=-0.5)  # deboss
 ```python
 export_stl(part, path)
 export_step(part, path)
-export_gltf(part, path)           # for 3D preview
+export_gltf(part, path, binary=True)  # binary GLB; use a .glb filename
 export_brep(part, path)
 # Class-based (0.11):
 ExportSVG().add_shape(part).write(path)    # 2D projection (add_shape returns None — chain won't work, call separately)
@@ -288,25 +285,16 @@ Verified empirically in this environment:
 |-------|----------------------|-------|
 | `part.is_valid` | **No** | Returns True on compounds and on sliver-laden meshes |
 | `len(part.solids()) == 1` | **Not reliably** | Returned 1 even on touching-only filleted unions in minimal tests |
-| STL `split()` + volume filter | **Yes** | The check that found the original bug — treat as authoritative |
+| Exported STL material-body gate | **Yes** | Checks closure, winding, and the count of separate material bodies |
 
 Run all three. Only the third is trusted.
 
-### Sliver artifacts — expected, must be filtered
+### Counting material bodies in the STL
 
-Every filleted union produces phantom near-zero-volume bodies from mesh tessellation.
-Measured: a plain union exports 1 body; the same union with filleted parts exports
-**5–9 bodies**, of which only 1 has real volume.
-
-Always filter by volume before counting:
-
-```python
-bodies = mesh.split(only_watertight=False)
-real = [b for b in bodies if b.volume > 1.0]     # discard slivers
-assert len(real) == 1, f"PART IS DISCONNECTED — {len(real)} separate bodies"
-```
-
-Raw `len(bodies)` is meaningless on filleted parts. Never assert on it directly.
+Run the §5 gate on the exported mesh. It counts a small detached solid even below 1 mm³.
+A closed inward-facing shell must bound a cavity strictly inside one material body.
+The original fillet regression on build123d 0.13 exported eight zero-area facets alongside one closed solid.
+The body count ignores those facets. Watertightness is checked separately on the original STL.
 
 ## 3. Thread Generation
 
@@ -343,10 +331,11 @@ Or from a shell: `python /mnt/skills/user/additive-cad/scripts/gates.py part.stl
 (exit code 0 = pass). The code lives in `scripts/gates.py`: import it, do NOT re-implement
 the checks inline and do NOT copy them out of markdown.
 
-Checks, in order: (1) body connectivity, hard gate, volume-filtered; (2) watertight, hard gate;
-(3) bed fit against the printers in `printers.json` (else `printers.example.json`); (4) overhangs >45 deg, excluding the
+Checks, in order: (1) material body count, hard gate; (2) watertight, hard gate;
+(3) bed fit in the exported build orientation with an optional quarter-turn about Z (see `references/hardware.md`);
+(4) overhangs >45 deg, excluding the
 bed-contact face; (5) volume and PLA filament estimate; (6) sampled wall thickness (advisory;
-meaningless for solid blocks).
+an area-weighted sample of up to 200 inward rays, using only the first exit per ray). Overhang percentage is measured by surface area. Printer configuration errors fail the fit check.
 
 For multi-body parts (a lid + box exported together), pass `expect_bodies=2` etc.
 Never disable the check — adjust the expectation.
@@ -368,11 +357,9 @@ def render_preview(stl_path, png_path, title=None):
     fig = plt.figure(figsize=(10,8))
     ax = fig.add_subplot(111, projection='3d')
     tris = mesh.triangles
-    if len(tris)>5000:
-        tris = tris[np.random.choice(len(tris),5000,replace=False)]
     ax.add_collection3d(Poly3DCollection(tris, alpha=0.7,
         facecolor='steelblue', edgecolor='#444', linewidth=0.05))
-    c, s = mesh.centroid, max(mesh.extents)*0.6
+    c, s = mesh.bounds.mean(axis=0), max(mesh.extents)*0.6
     ax.set_xlim(c[0]-s,c[0]+s); ax.set_ylim(c[1]-s,c[1]+s); ax.set_zlim(c[2]-s,c[2]+s)
     ax.set_xlabel('X'); ax.set_ylabel('Y'); ax.set_zlabel('Z')
     ax.view_init(30,45)
@@ -390,47 +377,9 @@ model never appears and **no error is thrown**. This cost real debugging time be
 cause was found. Separately, `build123d.export_gltf()` produces degenerate near-empty GLB
 files (~241 bytes) on some parts — a second, independent reason to avoid the GLB path.
 
-**Use raw `THREE.BufferGeometry`** — decode indexed vertex/face data from base64, no
-GLTF/GLB pipeline at all:
-
-```python
-import trimesh, fast_simplification, numpy as np, base64
-
-def mesh_to_indexed_b64(stl_path, target_reduction=0.95, agg=10):
-    mesh = trimesh.load(stl_path)
-    # Drop fillet-tessellation slivers, keep only real geometry (see §2b/§5)
-    bodies = mesh.split(only_watertight=False)
-    real = [b for b in bodies if b.volume > 1.0]
-    if real:
-        mesh = real[0] if len(real) == 1 else trimesh.util.concatenate(real)
-
-    if len(mesh.faces) > 1000:
-        v, f = fast_simplification.simplify(
-            mesh.vertices.astype(np.float32), mesh.faces.astype(np.int32),
-            target_reduction=target_reduction, agg=agg)
-        mesh = trimesh.Trimesh(vertices=v, faces=f)
-
-    verts = mesh.vertices.astype(np.float32)
-    faces = mesh.faces.astype(np.uint16 if mesh.faces.max() < 65536 else np.uint32)
-    return {
-        "v":  base64.b64encode(verts.tobytes()).decode(),
-        "f":  base64.b64encode(faces.tobytes()).decode(),
-        "ft": "u16" if faces.dtype == np.uint16 else "u32",
-    }
-```
-
-**Key constraints:**
-- Indexed geometry (`setIndex()`) is ~5–6x smaller than flat per-face vertices.
-  Measured: 685KB flat vs 114KB indexed on the same part. Always index.
-- Always call `geo.computeVertexNormals()` after setting position, or the model
-  renders solid black.
-- `fast_simplification` floors around 20–25% of original face count on fillet-heavy
-  meshes regardless of `target_reduction`. Expected — don't loop trying to force lower.
-- Max total embedding: ~200KB base64 across all parts in one viewer.
-- THREE.OrbitControls NOT available in r128 — use manual mouse/touch orbit.
-- THREE.CapsuleGeometry NOT available (r142+) — use Cylinder+Sphere.
-- Touch events required for the mobile Claude app.
-- Multi-part: keyed `MESHES` object + `useState` active key + tab buttons.
+Use raw indexed geometry from the encoder in `references/viewer_template.md`. It preserves every triangle
+and connected component. Show the PNG and provide the STL for inspection when the complete mesh exceeds
+the viewer's embedding budget.
 
 ---
 
@@ -463,14 +412,13 @@ def mesh_to_indexed_b64(stl_path, target_reduction=0.95, agg=10):
 For enclosures needing a tool-free removable lid, use the parametric generator in
 `references/snapfit.md` rather than designing from scratch.
 
-**Core FDM rules (full detail + generator in the reference file):**
+**Starting dimensions for the FDM template**
 - Beam thickness 1.2–1.6mm (3–4 perimeters)
-- Beam length 8–12mm — shorter is stiffer and cracks instead of flexing
-- Deflection 0.4–0.6mm PLA, 0.6–0.8mm PETG
-- Lip height 1.0–1.5mm, entry chamfer 30–45°
+- Free beam length 8–12 mm as a starting range
+- Hook projection 0.5 mm for PLA and 0.7 mm for PETG
+- Lip height 1.0–1.5mm, an entry ramp
 - Clearance 0.3mm per side
-- **Snap beams belong on the BOX walls, not the lid** — they print vertically with
-  no overhang when the box is printed upright
+- The template uses slotted beams on the box walls. See the reference for print orientation and release.
 - Minimum 2 snaps on opposite sides; add a thumb tab for release
 - Always test-print a single snap strip before committing to the full enclosure
 

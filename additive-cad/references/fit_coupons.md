@@ -32,6 +32,11 @@ python /mnt/skills/user/additive-cad/scripts/fit_calibrate.py measurements.csv p
 ```
 Output: hole/pin offset (printed minus modelled, judged on features >= 3 mm), `slip`, `snug`, `press`, `tab_slip`, `nut`
 clearances, plus warnings (offset varies by size, no clearance qualified).
+Loaded profile fit clearances must be finite nonnegative JSON numbers or null for an unqualified fit.
+A filled-in diameter must be finite and positive. A filled-in fit row needs a finite, nonnegative clearance.
+Blank values are optional measurements. Invalid numeric data reports its CSV line and leaves the output profile
+untouched. An offset requires at least three distinct nominal sizes of 3 mm or more. Repeats at the same size
+contribute their median offset to the final median.
 
 ## 5. Use
 ```python
@@ -46,7 +51,9 @@ State in the reply which profile was used. If no profile exists for that printer
 say they are unmeasured.
 
 ## Limits
-- Small holes (< 3 mm) print worse than large; the offset is a median over >= 3 mm, `by_size` keeps all sizes.
+- The median offset uses sizes of at least 3 mm. When an offset is available, `by_size` includes recorded smaller sizes.
 - Holes vs pins differ in sign: holes print small, pins print big. Never use one number for both.
 - Vertical-axis only. Horizontal holes (axis along X/Y) print differently (sag); not covered.
 - Fit words are human judgement; two people may disagree by one step. Re-run the ladder if a part fits wrong.
+
+Fill the value cells beside the printer, material and nozzle/layer labels in the CSV. The profile records them in its setup field. Applying a missing hole or pin offset returns the nominal diameter with a runtime warning.

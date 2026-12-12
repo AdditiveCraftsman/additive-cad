@@ -1,0 +1,20 @@
+test_enclosure_grader_rejects_small_floor_pocket_between_probes (test_audit.AuditTests.test_enclosure_grader_rejects_small_floor_pocket_between_probes) ... FAIL
+
+======================================================================
+FAIL: test_enclosure_grader_rejects_small_floor_pocket_between_probes (test_audit.AuditTests.test_enclosure_grader_rejects_small_floor_pocket_between_probes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 657, in test_enclosure_grader_rejects_small_floor_pocket_between_probes
+    self.assertFalse(row["spec"], result.stdout)
+AssertionError: True is not false : case              T deliv valid  spec print  report  att  detail
+t1a_box           1     Y     Y     Y     Y missing    ?
+
+funnel: delivered 1/1, valid 1/1, spec-pass 1/1, printable 1/1
+
+
+----------------------------------------------------------------------
+Ran 1 test in 7.247s
+
+FAILED (failures=1)
+
+Confirmed the expected failure is a false spec-pass on a valid STL/STEP pair.

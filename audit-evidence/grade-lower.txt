@@ -1,0 +1,12 @@
+case             T deliv valid  spec print  att  detail
+t0a_plate        0     Y     Y     Y     Y    ?
+t0b_spacer       0     Y     Y     Y     Y    ?
+t1a_box          1     Y     Y     Y     Y    ?
+t1b_lid          1     Y     Y     Y     Y    ?
+t2a_bracket      2     Y     Y     Y     Y    ?
+t2b_inserts      2     Y     Y     Y     Y    ?
+t2c_cbore        2     Y     Y     Y     Y    ?
+t3a_pi           3     Y     Y     Y     Y    ?
+t3b_case         3     Y     n     n     n    ?  watertight=False
+
+funnel: delivered 9/9, valid 8/9, spec-pass 8/9, printable 8/9

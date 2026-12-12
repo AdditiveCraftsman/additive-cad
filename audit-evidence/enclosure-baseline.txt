@@ -1,0 +1,24 @@
+offset-cavity volume 22055.451 legacy helper (True, 'x-edges [-40.0, -38.0, -2.71]...[38.0, 39.0, 40.0]')
+PASS  bbox [80.0, 50.0, 30.0] vs [80.0, 50.0, 30.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  volume 22055 in [21400,22600]
+PASS  holes d=6 axis X at (25, 15) (bbox_min) -> [-0.0, 0.0] (world), d=6.00, depth=2.00
+SPEC PASS
+legacy spec True
+thin-floor volume 21356.251 legacy helper (True, 'x-edges [-40.0, -38.0, -2.43]...[38.0, 39.0, 40.0]')
+PASS  bbox [80.0, 50.0, 30.0] vs [80.0, 50.0, 30.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+FAIL  volume 21356 in [21400,22600]
+PASS  holes d=6 axis X at (25, 15) (bbox_min) -> [-0.0, 0.0] (world), d=6.00, depth=2.00
+SPEC FAIL
+legacy spec False
+correct volume 22055.451 legacy helper (True, 'x-edges [-40.0, -38.0, -2.71]...[38.0, 39.0, 40.0]')
+PASS  bbox [80.0, 50.0, 30.0] vs [80.0, 50.0, 30.0] (+/-0.3)
+PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  volume 22055 in [21400,22600]
+PASS  holes d=6 axis X at (25, 15) (bbox_min) -> [-0.0, 0.0] (world), d=6.00, depth=2.00
+SPEC PASS
+legacy spec True

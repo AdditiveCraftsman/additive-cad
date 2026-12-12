@@ -127,7 +127,8 @@ FITS = "no_fit | press | snug | slip | loose   (press=needs force, snug=hand pus
 
 def main(out):
     os.makedirs(out, exist_ok=True)
-    for name, shape in build_all().items():
+    parts = build_all()
+    for name, shape in parts.items():
         export_stl(shape, os.path.join(out, name + ".stl"))
         export_step(shape, os.path.join(out, name + ".step"))
     with open(os.path.join(out, "measurements_template.csv"), "w", newline="") as f:
@@ -140,7 +141,7 @@ def main(out):
         w.writerow(["# material:", "", "", "", ""])
         w.writerow(["# nozzle/layer:", "", "", "", ""])
         w.writerow(["# fit values: " + FITS, "", "", "", ""])
-    print("wrote", len(build_all()), "coupons to", out)
+    print("wrote", len(parts), "coupons to", out)
 
 
 if __name__ == "__main__":

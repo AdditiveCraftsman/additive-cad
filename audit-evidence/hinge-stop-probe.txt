@@ -1,0 +1,6 @@
+limits 2 (np.True_, 'hinge: min gap between bodies 0.399875 mm (want 0.2-0.8); extents [88.0, 30.0, 8.9] (want x 80-92, y 30, z 3.5-9.5)')
+-90 0.0; -60 0.69615; -30 2.24034; -20 0.14937; -10 0.0; 0 0.0; 10 1.35; 20 1.35; 30 0.47432; 60 0.0; 90 0.0;
+(False, 'hinge cannot complete 90° in either direction: could not certify 0.25 mm clearance near +0.99° | could not certify 0.25 mm clearance near -15.80°')
+upper 2 (np.True_, 'hinge: min gap between bodies 0.399875 mm (want 0.2-0.8); extents [88.0, 30.0, 8.0] (want x 80-92, y 30, z 3.5-9.5)')
+-90 0.0; -60 0.69615; -30 2.24034; -20 0.14937; -10 0.0; 0 0.0; 10 0.0; 20 0.0; 30 0.0; 60 0.0; 90 0.0;
+(True, 'certified +90° travel with at least 0.25 mm clearance')
