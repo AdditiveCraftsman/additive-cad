@@ -1,0 +1,29 @@
+build123d 0.11.1 | trimesh 4.12.2
+PASS  fit_coupons: build, bodies, calibrate round trip                        hole off -0.25 pin off 0.08 slip 0.4
+24/24 checks passed; 6 observations
+test_calibration_nut_rejects_unthreaded_stepped_ring (__main__.AuditTests.test_calibration_nut_rejects_unthreaded_stepped_ring) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.854s
+
+OK
+
+build123d 0.12.0 | trimesh 4.12.2
+PASS  fit_coupons: build, bodies, calibrate round trip                        hole off -0.25 pin off 0.08 slip 0.4
+24/24 checks passed; 6 observations
+test_calibration_nut_rejects_unthreaded_stepped_ring (__main__.AuditTests.test_calibration_nut_rejects_unthreaded_stepped_ring) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.839s
+
+OK
+
+build123d 0.13.0 | trimesh 5.2.2
+PASS  fit_coupons: build, bodies, calibrate round trip                        hole off -0.25 pin off 0.08 slip 0.4
+24/24 checks passed; 6 observations
+test_calibration_nut_rejects_unthreaded_stepped_ring (__main__.AuditTests.test_calibration_nut_rejects_unthreaded_stepped_ring) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.421s
+
+OK

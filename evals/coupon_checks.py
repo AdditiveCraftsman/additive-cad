@@ -5,7 +5,7 @@ import numpy as np
 import trimesh
 
 from gates import _chain, helical_profile
-from specs2 import _bolt_radii
+from specs2 import _bolt_radii, _nut_radii
 
 
 def check_mating_coupons(directory):
@@ -32,3 +32,12 @@ def check_mating_coupons(directory):
     if (abs(stud.extents[2] - 20) > 0.05 or abs(root - 2.3866) > 0.05
             or abs(crest - 3) > 0.05 or not helical_profile(stud)):
         raise ValueError("m6_stud: expected a 20 mm M6 x 1 threaded working profile")
+
+
+def check_nut_coupon(path, clearance):
+    mesh = trimesh.load_mesh(path)
+    floor, groove = _nut_radii(mesh)
+    if abs(2 * floor - 4.9175) >= 0.06 or abs(2 * groove - (6 + clearance)) >= 0.06:
+        raise ValueError(f"{path.name}: bore or groove diameter outside tolerance")
+    if not helical_profile(mesh, pitch=1.0):
+        raise ValueError(f"{path.name}: expected a right-hand single-start 1 mm lead")
