@@ -49,7 +49,9 @@ ok = assert_spec("pi_mount.stl", {
   A pin of the minimum accepted diameter must clear every sampled cross-section on one axis parallel to
   the requested direction (0.00004 mm diameter allowance for rounded coordinates). For a positioned
   requirement, both the measured mean bore centre and the fitted pin axis must lie within the position
-  tolerance. The pilot and recess of a counterbore are evaluated separately. Coarsely faceted exports
+  tolerance. The fitted pin must clear every material boundary on each sampled plane in the run,
+  including internal pillars and shelves on planes where the round outline is interrupted.
+  The pilot and recess of a counterbore are evaluated separately. Coarsely faceted exports
   can fail tight fits, and a local obstruction between sample planes can escape this check.
 - Depth is estimated from sampled axial sections. Ray intersections separate blocked spans between samples.
   Opening checks use axis-aligned rays and a local end window of 1 mm or one slice interval, whichever

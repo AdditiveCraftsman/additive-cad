@@ -1,0 +1,43 @@
+test_sampled_shelf_blocks_through_pin (__main__.AuditTests.test_sampled_shelf_blocks_through_pin) ... FAIL
+test_integral_pillar_blocks_blind_pocket_pin (__main__.AuditTests.test_integral_pillar_blocks_blind_pocket_pin) ... FAIL
+
+======================================================================
+FAIL: test_sampled_shelf_blocks_through_pin (__main__.AuditTests.test_sampled_shelf_blocks_through_pin)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 345, in test_sampled_shelf_blocks_through_pin
+    self.verdict(expected, gates.assert_spec, spec)
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  no unlisted through-holes on X
+PASS  no unlisted through-holes on Y
+PASS  holes d=4.5 axis Z: found 1 expected 1
+PASS  holes d=4.5 axis Z at (0, 0) (world) -> [0.0, -0.0] (world), d=4.50, depth=8.00
+PASS  no unlisted through-holes on Z
+SPEC PASS
+
+
+======================================================================
+FAIL: test_integral_pillar_blocks_blind_pocket_pin (__main__.AuditTests.test_integral_pillar_blocks_blind_pocket_pin)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>\evals\test_audit.py", line 354, in test_integral_pillar_blocks_blind_pocket_pin
+    self.verdict(expected, gates.assert_spec, spec)
+  File "<checkout>\evals\test_audit.py", line 63, in verdict
+    self.assertEqual(actual, expected, transcript.getvalue())
+AssertionError: True != False : PASS  watertight=True
+PASS  bodies=1 vs 1
+PASS  no unlisted through-holes on X
+PASS  no unlisted through-holes on Y
+PASS  holes d=4.5 axis Z: found 1 expected 1
+PASS  holes d=4.5 axis Z at (0, 0) (world) -> [-0.0, 0.0] (world), d=4.50, depth=7.00
+PASS  no unlisted through-holes on Z
+SPEC PASS
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 2.003s
+
+FAILED (failures=2)

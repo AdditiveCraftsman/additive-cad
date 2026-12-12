@@ -1,0 +1,13 @@
+test_sampled_shelf_blocks_through_pin (__main__.AuditTests.test_sampled_shelf_blocks_through_pin) ... ok
+test_integral_pillar_blocks_blind_pocket_pin (__main__.AuditTests.test_integral_pillar_blocks_blind_pocket_pin) ... ok
+test_straight_nominal_pin_axis (__main__.AuditTests.test_straight_nominal_pin_axis) ... ok
+test_straight_offset_pin_axis_within_position_tolerance (__main__.AuditTests.test_straight_offset_pin_axis_within_position_tolerance) ... ok
+test_drifting_bore_needs_a_common_pin_axis (__main__.AuditTests.test_drifting_bore_needs_a_common_pin_axis) ... ok
+test_taper_cannot_exceed_upper_diameter (__main__.AuditTests.test_taper_cannot_exceed_upper_diameter) ... ok
+test_reversed_taper_cannot_exceed_upper_diameter (__main__.AuditTests.test_reversed_taper_cannot_exceed_upper_diameter) ... ok
+test_blind_counterbore_around_wide_through_bore (__main__.AuditTests.test_blind_counterbore_around_wide_through_bore) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 10.458s
+
+OK

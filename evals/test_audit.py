@@ -333,6 +333,26 @@ class AuditTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "cannot classify Z hole openings"):
                 gates.list_holes(self.path)
 
+    def test_sampled_shelf_blocks_through_pin(self):
+        block = Box(20, 20, 8) - Cylinder(2.25, 10)
+        spec = {"holes": [{"d": 4.5, "count": 1, "at": [(0, 0)]}], "strict_holes": True}
+        self.solid(block)
+        self.verdict(True, gates.assert_spec, spec)
+        # A sampled plane cuts the shelf at Z=0.1375, away from the centre ray.
+        for inner_edge, expected in ((1.6, False), (2.15, True)):
+            shelf = Pos(inner_edge + 0.5, 0, 0.1375) * Box(1, 0.9, 0.2)
+            self.solid(block + shelf)
+            self.verdict(expected, gates.assert_spec, spec)
+
+    def test_integral_pillar_blocks_blind_pocket_pin(self):
+        pocket = Box(20, 20, 10) - Pos(0, 0, 2) * Cylinder(2.25, 8)
+        pillar = Pos(0.8, 0.8, 1) * Cylinder(0.3, 6.4)
+        spec = {"holes": [{"d": 4.5, "count": 1, "at": [(0, 0)], "open": "+", "depth": 7}],
+                "strict_holes": True}
+        for part, expected in ((pocket, True), (pocket + pillar, False)):
+            self.solid(part)
+            self.verdict(expected, gates.assert_spec, spec)
+
     def lofted_bore(self, bottom_d, top_d, bottom_x, top_x, tol, expected):
         from build123d import Circle, loft
         cutter = loft([Pos(bottom_x, 0, -4.01) * Circle(bottom_d / 2),

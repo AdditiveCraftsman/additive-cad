@@ -231,6 +231,32 @@ def _chain(seg):
             loops.append(np.array(path))
     return loops
 
+class _MaterialPlane:
+    """All material boundaries cut by a plane, including islands inside a bore."""
+    def __init__(self, segments):
+        delta = segments[:, 1] - segments[:, 0]
+        length_sq = np.einsum("ij,ij->i", delta, delta)
+        keep = length_sq > 0
+        self.start = segments[keep, 0]
+        self.delta = delta[keep]
+        self.length_sq = length_sq[keep]
+
+    def clearance(self, point):
+        """Signed distance to material: positive in air, negative in a solid."""
+        if not len(self.start):
+            return np.inf
+        start = self.start - point
+        t = np.clip(-np.einsum("ij,ij->i", start, self.delta) / self.length_sq, 0, 1)
+        nearest = start + t[:, None] * self.delta
+        distance = np.sqrt(np.einsum("ij,ij->i", nearest, nearest).min())
+        # Half-open crossings of the +X ray determine which side is material.
+        y = start[:, 1]
+        dx, dy = self.delta.T
+        straddles = (y > 0) != (y + dy > 0)
+        right = (start[:, 0] * dy - y * dx) * dy > 0
+        return -distance if np.count_nonzero(straddles & right) % 2 else distance
+
+
 class _BoreSection(NamedTuple):
     level: float
     center: np.ndarray
@@ -248,13 +274,16 @@ def _slice_holes(m, axis, max_step=0.25):
     n_slices = int(min(160, max(24, np.ceil((hi - lo) / max_step))))
     step = (hi - lo) / n_slices
     clusters = []
+    material_at = {}
     for i in range(n_slices):
         z = lo + (i + 0.55) * step  # keep every sample inside its slice interval
         o = np.zeros(3); o[a] = z
         nrm = np.zeros(3); nrm[a] = 1
         seg = trimesh.intersections.mesh_plane(m, nrm, o)
+        planar = seg.reshape(-1, 2, 3)[:, :, [u, v]]
         if len(seg) == 0: continue
-        loops = _chain(seg[:, :, [u, v]])
+        material_at[z] = _MaterialPlane(planar)
+        loops = _chain(planar)
         info = []
         for l in loops:
             x, y = l[:, 0], l[:, 1]; x1, y1 = np.roll(x, -1), np.roll(y, -1)
@@ -336,7 +365,9 @@ def _slice_holes(m, axis, max_step=0.25):
             reach = max(1.0, step)
             holes.append(dict(c=np.mean([s.center for s in sections], axis=0), d=np.median(diameters),
                               d_min=diameters.min(), d_max=diameters[largest], max_at=run[largest],
-                              sections=sections, depth=run[-1] - run[0] + step,
+                              sections=sections,
+                              planes=[plane for z, plane in material_at.items() if run[0] <= z <= run[-1]],
+                              depth=run[-1] - run[0] + step,
                               start=run[0], end=run[-1],
                               open_lo=not np.any((below >= 0) & (below <= reach)),
                               open_hi=not np.any((above >= 0) & (above <= reach))))
@@ -483,7 +514,13 @@ def _common_pin_axis(hole, diameter, target=None, pos_tol=0):
     sections = hole["sections"]
     if target is not None and np.linalg.norm(center - target) > pos_tol:
         return False  # keep the independent bore-position requirement
-    if all(np.linalg.norm(center - s.center) + radius <= s.inradius for s in sections):
+
+    def clearances(offset):
+        point = center + offset
+        return np.array([plane.clearance(point) - radius for plane in hole["planes"]])
+
+    if (all(np.linalg.norm(center - s.center) + radius <= s.inradius for s in sections)
+            and np.all(clearances(np.zeros(2)) >= -1e-9)):
         return True
 
     normals = np.vstack([s.normals for s in sections])
@@ -491,14 +528,15 @@ def _common_pin_axis(hole, diameter, target=None, pos_tol=0):
     # Project the requested position (or mean centre) onto the intersection
     # of the eroded sections. Verify the witness even if the solver stops early.
     anchor = np.zeros(2) if target is None else target - center
-    if np.all(normals @ anchor <= limits + 1e-9):
+    if np.all(normals @ anchor <= limits + 1e-9) and np.all(clearances(anchor) >= -1e-9):
         return True
     result = minimize(lambda x: 0.5 * np.dot(x - anchor, x - anchor), anchor,
                       jac=lambda x: x - anchor, method="SLSQP",
                       constraints=[{"type": "ineq", "fun": lambda x: limits - normals @ x,
-                                    "jac": lambda x: -normals}], options={"ftol": 1e-12})
+                                    "jac": lambda x: -normals},
+                                   {"type": "ineq", "fun": clearances}], options={"ftol": 1e-12})
     axis = result.x
-    return (np.all(normals @ axis <= limits + 1e-9)
+    return (np.all(normals @ axis <= limits + 1e-9) and np.all(clearances(axis) >= -1e-9)
             and (target is None or np.linalg.norm(axis - anchor) <= pos_tol + 1e-9))
 
 

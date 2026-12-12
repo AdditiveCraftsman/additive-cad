@@ -1,5 +1,21 @@
 # Engineering audit of additive-cad
 
+## Merge qualification · 2026-12-12
+
+At `ca07df0`, strict hole checks accepted a shelf inside an 8 mm through-bore and an integral pillar inside a 7 mm blind pocket. Both controls intersected sampled planes. The pre-fix tests recorded two false passes. [Baseline reproduction](audit-evidence/merge-baseline.txt)
+
+The pin check now measures the distance to every material boundary on each sampled plane spanned by the bore, including planes bridged during round-outline recognition. Crossing parity identifies whether the pin centre is inside material. The same candidate axis must clear the requested radius throughout the run. The regression rejects both obstructions and accepts the unobstructed controls and a shallower shelf that admits an offset axis.
+
+| Windows x64, CPython 3.12.16 | Bore controls | Regression checks | Adversarial tests | Independent counterbore delivery | Rebuilt deliveries |
+|---|---|---|---|---|---|
+| build123d 0.11.1 / trimesh 4.12.2 | [8/8](audit-evidence/merge-11-focused.txt) | [24/24](audit-evidence/merge-11-reg.txt) | [126/126](audit-evidence/merge-11-audit.txt) | [1/1](audit-evidence/merge-11-counterbore.txt) | [15/15](audit-evidence/merge-11-grade.txt) |
+| build123d 0.12.0 / trimesh 4.12.2 | [8/8](audit-evidence/merge-12-focused.txt) | [24/24](audit-evidence/merge-12-reg.txt) | [126/126](audit-evidence/merge-12-audit.txt) | [1/1](audit-evidence/merge-12-counterbore.txt) | [15/15](audit-evidence/merge-12-grade.txt) |
+| build123d 0.13.0 / trimesh 5.2.2 | [8/8](audit-evidence/merge-13-focused.txt) | [24/24](audit-evidence/merge-13-reg.txt) | [126/126](audit-evidence/merge-13-audit.txt) | [1/1](audit-evidence/merge-13-counterbore.txt) | [15/15](audit-evidence/merge-13-grade.txt) |
+
+Each regression run also reported six library observations. The Edge viewer smoke test passed. Sampling still limits detection of material entirely between planes, and printed fit requires physical measurements.
+
+**Deferred calibration-nut coverage.** Apply the existing helical-profile check to each of the five calibration nuts and add an unthreaded stepped-ring negative control. The review demonstrated a gap in the radius-based coupon test. The shipped nuts were not shown to be defective.
+
 ## Bore drift and taper review · 2026-12-11
 
 At `e16a41f`, the Ø4.50 ± 0.15 mm gate accepted an 8 mm through-bore that shifted laterally by 0.29 mm. No straight Ø4.35 mm pin parallel to Z can clear its two ends. A bore widening from Ø4.50 to Ø4.63 mm also passed a Ø4.50 ± 0.03 mm requirement. Reversing that taper produced a different verdict.
