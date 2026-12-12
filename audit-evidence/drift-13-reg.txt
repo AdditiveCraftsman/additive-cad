@@ -1,0 +1,35 @@
+<checkout>\evals\regress.py:80: UserWarning: Exporting non-planar shape to 2D format; 48 points found outside the XY plane.
+  s = ExportSVG(); s.add_shape(b); s.write("t.svg")
+build123d 0.13.0 | trimesh 5.2.2
+PASS  gotcha: shell() still undefined / offset() works                        shell in namespace=False; vol=7152
+PASS  gotcha: is_valid is a property
+OBS   gotcha: RectangleRounded(radius=0) crash status                         still raises Standard_ConstructionError
+OBS   gotcha: max_fillet exists?                                              max_fillet in namespace=False
+OBS   gotcha: SlotOverall width<=height                                       still raises ValueError
+PASS  export: STL / STEP / BREP
+PASS  export: class-based SVG/DXF/3MF (Mesher)
+PASS  export: export_gltf size sanity (old bug: ~241B degenerate)             7592 bytes
+OBS   API: import_stl returns?                                                Face
+OBS   API: deprecated add() vs insert() present                               insert=True add=True
+PASS  workflow: hollow box with counterbores and slots                        vol=30562
+PASS  skill fn: generate_snap_lid PLA/2 + PETG/4 fuse to 1 body               box:1b/0s lid:1b/0s box:1b/0s lid:1b/0s
+PASS  skill fn: analyze_printability (trimesh API compat)                     verdict_ok=True; wall-thickness line present=True
+PASS  skill fn: analyze_printability catches a disconnected part              gate correctly returned FAIL
+PASS  viewer: full indexed mesh preserves a small detached body
+PASS  skill fn: render_preview (matplotlib + trimesh)
+PASS  threads.md: make_external_thread                                        vol=435.3
+PASS  threads.md: make_internal_thread                                        vol=835.3
+PASS  threads.md: make_nut_trap                                               vol=77.9
+PASS  threads.md: make_insert_pocket                                          vol=84.2
+PASS  threads.md: make_captive_nut_slot                                       vol=196.5
+PASS  skill fn: assert_spec passes a correct part and fails a wrong one       pass+fail both correct
+PASS  gotcha: tangent post is non-watertight, 0.05 shift fixes it             tangent non-watertight, shifted watertight
+PASS  gates: min_gap catches a 0.01 mm 'clearance', passes 0.4                0.4 pass, 0.01 fail
+PASS  gates: sections inner (cavity) and list_holes                           inner ok; list_holes found d=3.00
+PASS  threads: printed bolt+nut pair screws together (helical screw-in test)  right-hand insertion: 241 poses over 20 mm, maximum overlap 0 mm³
+OBS   gotcha: BuildLine(Plane.XZ) with 2D tuples stays in XY                  end z=0.0 (gotcha still true)
+PASS  behaviour: filleted union sliver count                                  bodies=1 ignored zero-area faces=8 solids()=1
+PASS  fit_coupons: build, bodies, calibrate round trip                        hole off -0.25 pin off 0.08 slip 0.4
+PASS  example: checked-in Pi wall plate STEP/STL and four 6 mm bosses         four standoffs meet their 6.00 ± 0.25 mm height and 6.00 ± 0.25 mm diameter envelopes
+
+24/24 checks passed; 6 observations

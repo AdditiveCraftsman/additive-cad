@@ -1,0 +1,11 @@
+test_straight_nominal_pin_axis (__main__.AuditTests.test_straight_nominal_pin_axis) ... ok
+test_straight_offset_pin_axis_within_position_tolerance (__main__.AuditTests.test_straight_offset_pin_axis_within_position_tolerance) ... ok
+test_drifting_bore_needs_a_common_pin_axis (__main__.AuditTests.test_drifting_bore_needs_a_common_pin_axis) ... ok
+test_taper_cannot_exceed_upper_diameter (__main__.AuditTests.test_taper_cannot_exceed_upper_diameter) ... ok
+test_reversed_taper_cannot_exceed_upper_diameter (__main__.AuditTests.test_reversed_taper_cannot_exceed_upper_diameter) ... ok
+test_blind_counterbore_around_wide_through_bore (__main__.AuditTests.test_blind_counterbore_around_wide_through_bore) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 7.500s
+
+OK

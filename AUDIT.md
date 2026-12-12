@@ -1,5 +1,21 @@
 # Engineering audit of additive-cad
 
+## Bore drift and taper review · 2026-12-11
+
+At `e16a41f`, the Ø4.50 ± 0.15 mm gate accepted an 8 mm through-bore that shifted laterally by 0.29 mm. No straight Ø4.35 mm pin parallel to Z can clear its two ends. A bore widening from Ø4.50 to Ø4.63 mm also passed a Ø4.50 ± 0.03 mm requirement. Reversing that taper produced a different verdict.
+
+The matcher retains the location, polygon edges and area-equivalent diameter of each sampled section. For each continuous bore segment it checks the largest diameter and verifies a single transverse pin centre against all sections. Positioned requirements also constrain the fitted axis. An oversized taper reports its largest sampled diameter and the axial coordinate of that measurement. Distinct pilot and recess segments keep their own size and opening requirements.
+
+The five added regressions cover a straight nominal bore, a straight offset bore, drift, an increasing taper and the reversed taper. Subcases exercise an off-centre feasible axis, small allowable drift, and larger drift and taper. Before the fix the targeted suite failed in the drift and taper cases. The control below also checks an existing 7 mm-deep Ø5 through segment and a 3 mm-deep Ø6 counterbore. Each configuration rebuilt and independently graded the T2c Ø3.4 / Ø6 delivery before grading all 15 cases.
+
+| Windows x64, CPython 3.12.16 | Focused checks | Regression checks | Adversarial tests | T2c counterbore | All rebuilt deliveries |
+|---|---|---|---|---|---|
+| build123d 0.11.1 / trimesh 4.12.2 | [6/6](audit-evidence/drift-11-focused.txt) | [24/24](audit-evidence/drift-11-reg.txt) | [124/124](audit-evidence/drift-11-audit.txt) | [1/1](audit-evidence/drift-11-counterbore.txt) | [15/15](audit-evidence/drift-11-grade.txt) |
+| build123d 0.12.0 / trimesh 4.12.2 | [6/6](audit-evidence/drift-12-focused.txt) | [24/24](audit-evidence/drift-12-reg.txt) | [124/124](audit-evidence/drift-12-audit.txt) | [1/1](audit-evidence/drift-12-counterbore.txt) | [15/15](audit-evidence/drift-12-grade.txt) |
+| build123d 0.13.0 / trimesh 5.2.2 | [6/6](audit-evidence/drift-13-focused.txt) | [24/24](audit-evidence/drift-13-reg.txt) | [124/124](audit-evidence/drift-13-audit.txt) | [1/1](audit-evidence/drift-13-counterbore.txt) | [15/15](audit-evidence/drift-13-grade.txt) |
+
+The regression harness also recorded six library observations on each version. The headless Edge viewer passed. The bore check covers sampled axial sections. A local obstruction entirely between sections can still escape detection.
+
 ## Second review of PR #1 · 2026-12-10
 
 The following controls address the six findings against `eb1fdf9`.

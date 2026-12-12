@@ -5,6 +5,8 @@ Import in a build script:
     from gates import analyze_printability, assert_spec
 CLI:  python gates.py part.stl            (printability only)
 """
+from typing import NamedTuple
+
 import numpy as np, trimesh
 from matplotlib.path import Path as MplPath
 
@@ -229,6 +231,15 @@ def _chain(seg):
             loops.append(np.array(path))
     return loops
 
+class _BoreSection(NamedTuple):
+    level: float
+    center: np.ndarray
+    diameter: float
+    inradius: float
+    normals: np.ndarray
+    bounds: np.ndarray
+
+
 def _slice_holes(m, axis, max_step=0.25):
     """Slice mesh perpendicular to `axis`; return clusters of closed circular inner loops.
     Each cluster = one hole: center (u,v), diameter, levels it was seen at."""
@@ -270,14 +281,22 @@ def _slice_holes(m, axis, max_step=0.25):
             if inner < radius - allowance or outer > radius + allowance:
                 continue
             d = 2 * radius
+            # Each facet supplies a half-plane for a pin centre. Moving its
+            # boundary inward by the pin radius keeps the pin inside that edge.
+            normals = np.column_stack((edges[:, 1], -edges[:, 0])) / np.sqrt(lengths_sq)[:, None]
+            winding = np.sum(radial[:, 0] * edges[:, 1] - radial[:, 1] * edges[:, 0])
+            normals *= np.sign(winding)
+            bounds = np.einsum("ij,ij->i", normals, l)
+            section = _BoreSection(z, c, d, inner, normals, bounds)
             for k in clusters:
-                scale = min(1.0, d, k["d"])
-                if np.linalg.norm(k["c"] - c) < 0.3 * scale and abs(k["d"] - d) < 0.15 * scale:
-                    k["levels"].append(z)
-                    k["inscribed"].append(2 * inner)
+                last = k["sections"][-1]
+                scale = min(1.0, d, last.diameter)
+                if (last.level < z and np.linalg.norm(last.center - c) < 0.3 * scale
+                        and abs(last.diameter - d) < 0.15 * scale):
+                    k["sections"].append(section)
                     break
             else:
-                clusters.append({"c": c, "d": d, "levels": [z], "inscribed": [2 * inner]})
+                clusters.append({"c": c, "d": d, "sections": [section]})
     holes = []
     for k in clusters:
         direction = np.eye(3)[a]
@@ -298,7 +317,7 @@ def _slice_holes(m, axis, max_step=0.25):
         # Bridge one missed outline when the center ray is clear. Longer
         # gaps may be cavities or changes in diameter. A ray hit splits
         # the run even when the obstruction lies between sampled planes.
-        levels = np.array(k["levels"])
+        levels = np.array([section.level for section in k["sections"]])
         if len(levels) > 1:
             crossing = np.searchsorted(center_hits, levels[1:], side="left") > np.searchsorted(
                 center_hits, levels[:-1], side="right")
@@ -306,12 +325,18 @@ def _slice_holes(m, axis, max_step=0.25):
         else:
             breaks = []
         hits = locations[:, a]
-        for run, diameters in zip(np.split(levels, breaks), np.split(k['inscribed'], breaks)):
+        for indices in np.split(np.arange(len(levels)), breaks):
+            run = levels[indices]
+            sections = k["sections"][indices[0]:indices[-1] + 1]
+            diameters = np.array([section.diameter for section in sections])
+            largest = np.argmax(diameters)
             below, above = run[0] - hits, hits - run[-1]
             # A nearby axial obstruction is a cap or shoulder. A bore can
             # open into a cavity with a more distant wall on the same ray.
             reach = max(1.0, step)
-            holes.append(dict(c=k["c"], d=k["d"], usable=min(diameters), depth=run[-1] - run[0] + step,
+            holes.append(dict(c=np.mean([s.center for s in sections], axis=0), d=np.median(diameters),
+                              d_min=diameters.min(), d_max=diameters[largest], max_at=run[largest],
+                              sections=sections, depth=run[-1] - run[0] + step,
                               start=run[0], end=run[-1],
                               open_lo=not np.any((below >= 0) & (below <= reach)),
                               open_hi=not np.any((above >= 0) & (above <= reach))))
@@ -449,11 +474,35 @@ def check_thread_mating(stud, nut, pitch):
     return False, failure
 
 
+def _common_pin_axis(hole, diameter, target=None, pos_tol=0):
+    """Find one transverse pin centre that clears every sampled section."""
+    from scipy.optimize import minimize
+
+    radius = max(0.0, diameter / 2 - 0.00002)  # section coordinate rounding
+    center = hole["c"]
+    sections = hole["sections"]
+    if target is not None and np.linalg.norm(center - target) > pos_tol:
+        return False  # keep the independent bore-position requirement
+    if all(np.linalg.norm(center - s.center) + radius <= s.inradius for s in sections):
+        return True
+
+    normals = np.vstack([s.normals for s in sections])
+    limits = np.concatenate([s.bounds for s in sections]) - normals @ center - radius
+    # Project the requested position (or mean centre) onto the intersection
+    # of the eroded sections. Verify the witness even if the solver stops early.
+    anchor = np.zeros(2) if target is None else target - center
+    if np.all(normals @ anchor <= limits + 1e-9):
+        return True
+    result = minimize(lambda x: 0.5 * np.dot(x - anchor, x - anchor), anchor,
+                      jac=lambda x: x - anchor, method="SLSQP",
+                      constraints=[{"type": "ineq", "fun": lambda x: limits - normals @ x,
+                                    "jac": lambda x: -normals}], options={"ftol": 1e-12})
+    axis = result.x
+    return (np.all(normals @ axis <= limits + 1e-9)
+            and (target is None or np.linalg.norm(axis - anchor) <= pos_tol + 1e-9))
+
+
 def _hole_matches(hole, requirement, step):
-    tolerance = requirement.get("tol", 0.15)
-    if (abs(hole["d"] - requirement["d"]) > tolerance or
-            hole["usable"] + 0.00004 < requirement["d"] - tolerance):
-        return False
     if not (hole["open_lo"] or hole["open_hi"]):
         return False
     through = requirement.get("through", "open" not in requirement)
@@ -504,8 +553,23 @@ def _check_holes(mesh, requirements, strict, report):
             continue
         checks = []
         for entry in entries:
-            candidates = [i for i, hole in enumerate(holes) if _hole_matches(hole, entry, step)]
+            candidates = []
+            reasons = []
+            low = entry["d"] - entry.get("tol", 0.15)
+            high = entry["d"] + entry.get("tol", 0.15)
+            for i, hole in enumerate(holes):
+                if not _hole_matches(hole, entry, step) or hole["d_min"] > high or hole["d_max"] < low:
+                    continue
+                if hole["d_max"] > high:
+                    reasons.append(f"largest sampled diameter {hole['d_max']:.4f} mm at "
+                                   f"{axis}={hole['max_at']:.4f} mm exceeds {high:g} mm")
+                elif not _common_pin_axis(hole, low):
+                    reasons.append(f"no common pin axis for diameter {low:g} mm")
+                else:
+                    candidates.append(i)
             label = f"holes d={entry['d']} axis {axis}"
+            if reasons:
+                label += " (" + " | ".join(reasons) + ")"
             positions = entry.get("at", [])
             origin = entry.get("origin", "world")
             offset = {"world": np.zeros(3), "bbox_min": mesh.bounds[0],
@@ -513,7 +577,7 @@ def _check_holes(mesh, requirements, strict, report):
             for position in positions:
                 target = np.asarray(position, dtype=float) + offset
                 tolerance = entry.get("pos_tol", 0.3)
-                nearby = [i for i in candidates if np.linalg.norm(holes[i]["c"] - target) <= tolerance]
+                nearby = [i for i in candidates if _common_pin_axis(holes[i], low, target, tolerance)]
                 checks.append((f"{label} at {tuple(position)} ({origin})", nearby))
 
             if "count" in entry or "at" not in entry:

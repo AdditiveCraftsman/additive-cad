@@ -333,6 +333,39 @@ class AuditTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "cannot classify Z hole openings"):
                 gates.list_holes(self.path)
 
+    def lofted_bore(self, bottom_d, top_d, bottom_x, top_x, tol, expected):
+        from build123d import Circle, loft
+        cutter = loft([Pos(bottom_x, 0, -4.01) * Circle(bottom_d / 2),
+                       Pos(top_x, 0, 4.01) * Circle(top_d / 2)])
+        self.solid(Box(20, 20, 8) - cutter)
+        spec = {"holes": [{"d": 4.5, "count": 1, "at": [(0, 0)], "pos_tol": 0.3,
+                           "axis": "Z", "tol": tol}], "strict_holes": True}
+        return self.verdict(expected, gates.assert_spec, spec)
+
+    def test_straight_nominal_pin_axis(self):
+        self.lofted_bore(4.5, 4.5, 0, 0, 0.15, True)
+
+    def test_straight_offset_pin_axis_within_position_tolerance(self):
+        self.lofted_bore(4.5, 4.5, 0.27, 0.27, 0.15, True)
+        # An off-centre witness fits near the narrow end, even though the
+        # mean section centre does not clear the lower section edges.
+        self.lofted_bore(4.37, 4.64, 0, 0.12, 0.15, True)
+
+    def test_drifting_bore_needs_a_common_pin_axis(self):
+        for drift, expected in [(0.09, True), (0.29, False), (0.42, False)]:
+            with self.subTest(drift=drift):
+                text = self.lofted_bore(4.5, 4.5, -drift/2, drift/2, 0.15, expected)
+                if not expected:
+                    self.assertIn("common pin axis", text)
+
+    def test_taper_cannot_exceed_upper_diameter(self):
+        for end in (4.63, 4.85):
+            with self.subTest(end=end):
+                self.assertIn("largest sampled diameter", self.lofted_bore(4.5, end, 0, 0, 0.03, False))
+
+    def test_reversed_taper_cannot_exceed_upper_diameter(self):
+        self.assertIn("largest sampled diameter", self.lofted_bore(4.63, 4.5, 0, 0, 0.03, False))
+
     def test_blind_counterbore_around_wide_through_bore(self):
         self.solid(Box(20, 20, 10) - Cylinder(2.5, 14) - Pos(0, 0, 4) * Cylinder(3, 4))
         self.verdict(True, gates.assert_spec, {"holes": [
