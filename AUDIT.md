@@ -14,7 +14,7 @@ The pin check now measures the distance to every material boundary on each sampl
 
 Each regression run also reported six library observations. The Edge viewer smoke test passed. Sampling still limits detection of material entirely between planes, and printed fit requires physical measurements.
 
-**Deferred calibration-nut coverage.** Apply the existing helical-profile check to each of the five calibration nuts and add an unthreaded stepped-ring negative control. The review demonstrated a gap in the radius-based coupon test. The shipped nuts were not shown to be defective.
+**Calibration-nut follow-up completed.** Fresh M6 coupon exports at 0.2, 0.3, 0.4, 0.5 and 0.6 mm clearance all passed the bore and groove diameter checks and the right-hand, single-start 1 mm lead check on build123d 0.11.1, 0.12.0 and 0.13.0. The negative regression rejects an unthreaded stepped ring with matching diameters at each clearance. [Test results](audit-evidence/calibration-nut-lead.txt)
 
 ## Bore drift and taper review · 2026-12-11
 

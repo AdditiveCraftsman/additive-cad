@@ -101,6 +101,19 @@ class AuditTests(unittest.TestCase):
         profile = fit_calibrate.load_profile(path)
         self.assertEqual((profile.slip, profile.snug, profile.nut), (None, 0, 0.4))
 
+    def test_calibration_nut_rejects_unthreaded_stepped_ring(self):
+        from coupon_checks import check_nut_coupon
+
+        for clearance in (0.2, 0.3, 0.4, 0.5, 0.6):
+            with self.subTest(clearance=clearance):
+                # Both bore diameters match the coupon. An annular shoulder
+                # changes the radius with height without advancing around the axis.
+                ring = Cylinder(6, 6) - Cylinder(4.9175 / 2, 8)
+                ring -= Pos(0, 0, 2) * Cylinder((6 + clearance) / 2, 4)
+                self.solid(ring)
+                with self.assertRaisesRegex(ValueError, "right-hand single-start 1 mm lead"):
+                    check_nut_coupon(self.path, clearance)
+
     def test_wrong_mating_coupon_dimensions_fail(self):
         from coupon_checks import check_mating_coupons
         for diameter in (5, 6):

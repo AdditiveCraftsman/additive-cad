@@ -283,7 +283,7 @@ def _():
     o = tempfile.mkdtemp(prefix="fc_reg_", dir=pathlib.Path.cwd())
     subprocess.run([sys.executable, "-I", str(root/"scripts/fit_coupons.py"), o], check=True, capture_output=True)
     from grade import _validate_pair
-    from coupon_checks import check_mating_coupons
+    from coupon_checks import check_mating_coupons, check_nut_coupon
     coupon_dir = pathlib.Path(o)
     check_mating_coupons(coupon_dir)
     expected = {"hole_ladder", "pin_ladder", "clearance_ladder", "peg_6mm", "slot_ladder", "tab_10x3",
@@ -320,12 +320,8 @@ def _():
             expected_size = (10 + nominal, 3 + nominal) if kind == "tab_in_slot" else (
                 6 + nominal if kind == "peg_in_hole" else nominal)
             assert np.allclose(size, expected_size, atol=0.03), (kind, nominal, size)
-    from specs2 import _nut_radii
     for clearance in series["m6_nut"]:
-        mesh = trimesh.load_mesh(coupon_dir / f"m6_nut_c{clearance:g}.stl")
-        floor_radius, groove_radius = _nut_radii(mesh)
-        assert abs(2 * floor_radius - 4.9175) < 0.06, (clearance, floor_radius)
-        assert abs(2 * groove_radius - 6 - clearance) < 0.06, (clearance, groove_radius)
+        check_nut_coupon(coupon_dir / f"m6_nut_c{clearance:g}.stl", clearance)
     for r in rows:   # fake printer: holes 0.25 small, pins 0.08 big, slip from c=0.4
         if len(r) >= 3 and r[2] == "measured_mm": r[3] = str(round(float(r[1]) - (0.25 if r[0] == "hole" else -0.08), 2))
         elif len(r) >= 3 and r[2] == "fit":
