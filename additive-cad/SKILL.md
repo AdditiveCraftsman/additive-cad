@@ -1,7 +1,7 @@
 ---
 name: additive-cad
 description: >
-  Parametric 3D CAD engine for functional parts using build123d and trimesh. Generates STL/STEP files with printability analysis. Use for ANY task involving: designing 3D-printable parts, enclosures, cases, brackets, mounts, jigs, fixtures, standoffs, parametric models, mesh analysis/repair, filament estimation, board mounting (Pi, ESP32, Arduino, SKR), fastener holes (M2-M4, counterbores, heat-set inserts). Trigger on: "design", "model", "CAD", "enclosure", "case", "bracket", "mount", "3D print", "STL", "STEP", "parametric", or when user provides dimensions for a housing or mechanical part. Also trigger for iterating on previously generated parts. Do NOT use for slicer profiles, G-code, Marlin config, or Klipper — those belong to printer-specific skills.
+  Parametric 3D CAD engine for functional parts using build123d and trimesh. Generates STL/STEP files with printability analysis. Use for ANY task involving: designing 3D-printable parts, enclosures, cases, brackets, mounts, jigs, fixtures, standoffs, parametric models, mesh analysis/repair, filament estimation, board mounting (Pi, ESP32, Arduino, SKR), fastener holes (M2-M6, counterbores, heat-set inserts, nut traps), printed metric threads, fit/tolerance calibration coupons. Trigger on: "design", "model", "CAD", "enclosure", "case", "bracket", "mount", "3D print", "STL", "STEP", "parametric", or when user provides dimensions for a housing or mechanical part. Also trigger for iterating on previously generated parts. Do NOT use for slicer profiles, G-code, Marlin config, or Klipper — those belong to printer-specific skills.
 ---
 
 # Additive CAD — Parametric 3D Design Skill
@@ -38,17 +38,27 @@ Design functional 3D-printable parts from natural language descriptions. Generat
 
 Axes: STL/world X right, Y away (plan view "top" = +Y), Z up; "toward the top" on a flat plate = +Y.
 
-Create a dedicated environment from the repository root. Use its interpreter for every CAD command.
-On Windows replace `.venv-cad/bin/python` with `.venv-cad/Scripts/python.exe`.
+Install once per session. Pick the case that matches where you are running:
+
+**claude.ai / Claude app sandbox** (skill installed at `/mnt/skills/user/additive-cad`; no venv needed):
+
+```sh
+pip install -r /mnt/skills/user/additive-cad/requirements.txt --break-system-packages -q
+python -c "import build123d, trimesh, manifold3d; print('ok')"
+```
+
+**Your own PC / Claude Code** (use a dedicated venv, never the global Python; on Windows replace
+`.venv-cad/bin/python` with `.venv-cad\Scripts\python.exe`). `SKILL_DIR` is the folder holding this
+SKILL.md, e.g. `~/.claude/skills/additive-cad`, or `additive-cad/` in a clone of the repository:
 
 ```sh
 python -m venv .venv-cad
-.venv-cad/bin/python -m pip install -r additive-cad/requirements.txt
+.venv-cad/bin/python -m pip install -r SKILL_DIR/requirements.txt
 .venv-cad/bin/python -m pip check
 ```
 
-For an installed skill, use the requirements file inside that skill directory. Continue to modelling
-only after both pip commands succeed. The ray checks use trimesh's rtree backend or an installed embreex backend.
+Continue to modelling only after the install and the check succeed, and run every CAD command with
+that interpreter. The ray checks use trimesh's rtree backend or an installed embreex backend.
 
 **Running locally**
 
@@ -64,7 +74,7 @@ only after both pip commands succeed. The ray checks use trimesh's rtree backend
 
 ## 2. build123d API Reference (v0.11-0.13)
 
-For tested build123d and trimesh version pairs, see the software closeout in AUDIT.md in the source repository. Note: `add()` is deprecated in favor of `insert()` (0.12+); `Helix` must be created outside `BuildPart` (0.12+).
+For tested build123d and trimesh version pairs, see `docs/audit/AUDIT.md` in the source repository (github.com/AdditiveCraftsman/additive-cad). Note: `add()` is deprecated in favor of `insert()` (0.12+); `Helix` must be created outside `BuildPart` (0.12+).
 
 ### Critical Gotchas — Read Before Every Build
 
@@ -298,7 +308,8 @@ The body count ignores those facets. Watertightness is checked separately on the
 
 ## 3. Thread Generation
 
-Read `references/threads.md` for parameterized M2-M4 thread templates.
+Read `references/threads.md`: ISO metric printed threads (`scripts/threads.py`, best at M6+) and
+M2-M4 nut-trap, heat-set insert and captive-nut templates.
 
 **FDM priority order (recommend in this order):**
 1. Heat-set inserts (best for repeated assembly)
