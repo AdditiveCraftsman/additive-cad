@@ -1,0 +1,56 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  geometry:
+    name: build123d ${{ matrix.build123d }} / trimesh ${{ matrix.trimesh }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build123d: "0.11.1", trimesh: "4.12.2" }
+          - { build123d: "0.12.0", trimesh: "4.12.2" }
+          - { build123d: "0.13.0", trimesh: "5.2.2" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: additive-cad/requirements.txt
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r additive-cad/requirements.txt "build123d==${{ matrix.build123d }}" "trimesh==${{ matrix.trimesh }}"
+          python -m pip check
+      - name: Regression suite
+        run: python -X utf8 -I evals/regress.py "$RUNNER_TEMP/reg"
+      - name: Adversarial suite
+        run: python -X utf8 -I evals/test_audit.py
+      - name: Reference solutions graded
+        run: |
+          python -X utf8 -I evals/make_truth.py "$RUNNER_TEMP/truth"
+          python -X utf8 -I evals/grade.py "$RUNNER_TEMP/truth"
+
+  skill-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build additive-cad.skill
+        run: |
+          zip -qr additive-cad.skill additive-cad -x '*__pycache__*' 'additive-cad/printers.json'
+          unzip -l additive-cad.skill
+      - uses: actions/upload-artifact@v4
+        with:
+          name: additive-cad-skill
+          path: additive-cad.skill

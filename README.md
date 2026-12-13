@@ -1,5 +1,7 @@
 # additive-cad
 
+[![tests](https://github.com/AdditiveCraftsman/additive-cad/actions/workflows/tests.yml/badge.svg)](https://github.com/AdditiveCraftsman/additive-cad/actions/workflows/tests.yml)
+
 Design functional FDM parts from a plain-language request. This Claude skill builds parametric models with [build123d](https://github.com/gumyr/build123d), exports STL and STEP files, and checks the exported mesh against the requested dimensions.
 
 ![CAD render of a clearance ladder with seven labelled holes and its matching peg](docs/images/clearance_ladder.webp)
@@ -71,6 +73,8 @@ additive-cad/            the skill (this folder is what gets installed)
 examples/                worked examples with build scripts and gate output
 docs/images/             README images
 evals/                   NOT installed: hidden-spec eval ladder, grader, reference parts, regression tests
+docs/audit/              engineering audit log and recorded evidence
+.github/workflows/       CI: all test suites on build123d 0.11, 0.12, 0.13; builds the .skill
 ```
 
 ## How a part gets delivered
@@ -113,11 +117,11 @@ The section pairs the nominal M6 × 1 stud with the nut coupon designed with 0.4
 
 ![Axial sections of two bores with the same gauge pin. The pin clears the left bore and intersects a thin shelf in the right bore. A magnified detail shows the overlap.](docs/images/bore_comparison.webp)
 
-Both holes have a nominal diameter of 4.50 mm in an 8 mm plate. The 4.35 mm pin represents the smallest acceptable opening for a ±0.15 mm tolerance. On the right, a 0.20 mm thick shelf projects into the pin’s path, even though the entrance looks clear. The magnified detail shows the overlap in red. A defect entirely between sampled sections can still escape detection. [Audit findings and regression results](AUDIT.md)
+Both holes have a nominal diameter of 4.50 mm in an 8 mm plate. The 4.35 mm pin represents the smallest acceptable opening for a ±0.15 mm tolerance. On the right, a 0.20 mm thick shelf projects into the pin’s path, even though the entrance looks clear. The magnified detail shows the overlap in red. A defect entirely between sampled sections can still escape detection. [Audit findings and regression results](docs/audit/AUDIT.md)
 
 ## How it was tested
 
-- `evals/regress.py`: executable regression checks and separately labelled API observations. It exercises the shipped examples, all twelve coupon pairs, the calibration round trip, exports, previews and geometry gates. See the version matrix in AUDIT.md.
+- `evals/regress.py`: executable regression checks and separately labelled API observations. It exercises the shipped examples, all twelve coupon pairs, the calibration round trip, exports, previews and geometry gates. See the version matrix in [docs/audit/AUDIT.md](docs/audit/AUDIT.md).
 - `evals/`: an 8-tier ladder, from a simple plate up to thread pairs, a print-in-place hinge, swept elbows and edits to existing STEP files. Each case was run by a fresh agent that saw only the skill and the request. A separate grader then checked the result against specs written before generation. Reference solutions confirm that each spec accepts a correct part. See [`evals/README.md`](evals/README.md).
 
 ```
