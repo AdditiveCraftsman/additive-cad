@@ -12,11 +12,11 @@ The skill records dimensions before modelling, checks hole positions and depths 
 
 ## Install
 
-**claude.ai / Claude app:** get `additive-cad.skill` from [Releases](../../releases) (or build it, below) and upload it in Claude's Skills settings (code execution must be enabled).
+**claude.ai / Claude app:** download the `additive-cad-vX.Y.Z.skill` file from the [latest release](../../releases/latest) (or build it, below) and upload it in Claude's Skills settings (code execution must be enabled).
 
 **Claude Code:** copy the `additive-cad/` folder to `~/.claude/skills/additive-cad/` (all projects) or `<project>/.claude/skills/additive-cad/` (one project).
 
-**Build the `.skill` yourself:** `zip -r additive-cad.skill additive-cad`
+**Build the `.skill` yourself:** `zip -r additive-cad.skill additive-cad -x '*__pycache__*' 'additive-cad/printers.json'` (leaves out your private printer list)
 
 Create a dedicated environment from the repository root. Use its interpreter for every CAD command.
 On Windows replace `.venv-cad/bin/python` with `.venv-cad/Scripts/python.exe`.
