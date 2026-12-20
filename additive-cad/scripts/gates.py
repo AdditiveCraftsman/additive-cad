@@ -387,6 +387,40 @@ def _slice_holes(m, axis, max_step=0.25):
     return holes, (u, v), step
 
 
+def _check_hinge_leaves(bodies, hinge):
+    """Measure flat leaves along X from a nominal barrel around a Y-axis pin."""
+    if len(bodies) != 2:
+        return False, "hinge needs two material bodies"
+
+    # A bore in one leaf surrounds material from the other. Y slices use (Z, X).
+    centers = []
+    for index, leaf in enumerate(bodies):
+        holes, _, _ = _slice_holes(leaf, "Y")
+        for hole in holes:
+            sections = hole["sections"]
+            points = np.array([[s.center[1], s.level, s.center[0]] for s in sections])
+            centers.extend(points[bodies[1 - index].contains(points)])
+    if len(centers) < 2 or np.ptp(np.asarray(centers)[:, 1]) == 0:
+        return False, "hinge needs a pin inside a circular bore at multiple Y sections"
+    axis = np.asarray(centers)[:, [0, 2]]
+    pivot = axis.mean(axis=0)
+    if np.max(np.linalg.norm(axis - pivot, axis=1)) > 0.05:
+        return False, "hinge bore centers do not identify one straight Y axis"
+
+    radius = hinge["barrel_d"] / 2
+    tips = []
+    for leaf in bodies:
+        offsets = leaf.bounds[:, 0] - pivot[0]
+        tips.append(max(offsets, key=abs))
+    left, right = sorted(tips)
+    lengths = np.array([-left - radius, right - radius])
+    targets = hinge["lengths"]
+    tolerance = hinge.get("tol", 0.3)
+    passed = np.all(lengths > 0) and np.all(np.abs(lengths - targets) <= tolerance)
+    return passed, (f"hinge leaf lengths (-X, +X) {lengths[0]:.2f}, {lengths[1]:.2f} mm "
+                    f"(want {targets[0]}, {targets[1]} +/-{tolerance})")
+
+
 def check_body_gap(bodies, limits):
     """Check minimum solid clearance (mm) across the supplied STL bodies."""
     from itertools import combinations
@@ -676,13 +710,23 @@ def _validate_spec(spec):
         if key in obj and type(obj[key]) is not bool:
             raise ValueError(f"{key} requires a boolean")
 
-    fields(spec, "bbox tol bodies volume watertight holes strict_holes min_gap sections")
+    fields(spec, "bbox tol bodies volume watertight holes strict_holes min_gap sections hinge")
     integer(spec, "bodies", 1)
     boolean(spec, "watertight")
     boolean(spec, "strict_holes")
     number(spec.get("tol", 0.3), "tol", 0)
     if "bbox" in spec:
         vector(spec["bbox"], 3, "bbox", 0)
+    if "hinge" in spec:
+        hinge = spec["hinge"]
+        fields(hinge, "barrel_d lengths tol")
+        if spec.get("bodies", 1) != 2:
+            raise ValueError("hinge requires bodies=2")
+        if number(hinge.get("barrel_d"), "barrel_d") <= 0:
+            raise ValueError("barrel_d must be positive")
+        if min(vector(hinge.get("lengths"), 2, "lengths")) <= 0:
+            raise ValueError("hinge lengths must be positive")
+        number(hinge.get("tol", 0.3), "hinge tolerance", 0)
     for key in ("min_gap", "volume"):
         if key in spec:
             low, high = vector(spec[key], 2, key, 0)
@@ -738,6 +782,7 @@ def assert_spec(path, spec):
               at=[(u,v),...], pos_tol=0.3, origin='world'|'bbox_min'|'bbox_center'}]
          axis Z -> (u,v)=(x,y); X -> (y,z); Y -> (z,x). Circular loops only (slots are ignored).
       strict_holes=False          True: fail on unlisted circular through-holes on X, Y or Z
+      hinge={barrel_d, lengths, tol=0.3}  flat Y-axis hinge, reaches from barrel tangents toward -X and +X
       min_gap=(lo, hi)            multi-body parts: closest distance between any two bodies, mm
                                   (print-in-place hinges/joints: use (0.25, 0.8); catches gaps that are really ~0)
       holes[].through=True|False|None    both ends open, one end open, or either
@@ -770,6 +815,8 @@ def assert_spec(path, spec):
         print("\n".join(lines)); print("SPEC FAIL")
         return False
     rep(len(bodies) == spec.get("bodies", 1), f"bodies={len(bodies)} vs {spec.get('bodies', 1)}")
+    if "hinge" in spec:
+        rep(*_check_hinge_leaves(bodies, spec["hinge"]))
     if "min_gap" in spec:
         rep(*check_body_gap(bodies, spec["min_gap"]))
     if "volume" in spec:

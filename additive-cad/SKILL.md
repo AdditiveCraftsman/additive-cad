@@ -16,13 +16,13 @@ Design functional 3D-printable parts from natural language descriptions. Generat
 ```
 1. INSTALL deps (if not already installed this session)
 1b. WRITE THE SPEC from the user's request BEFORE building (size, hole count/diameter/position,
-    depths). Do not derive it from the finished model. (references/spec_assert.md)
+    depths). For flat Y-axis hinges include bodies=2 and the hinge check in §5. Do not derive it from the finished model. (references/spec_assert.md)
 2. DESIGN the part using build123d
    - fillet primitives BEFORE booleans, cuts LAST (§2b)
    - embed sub-features >=1.5mm, never face-to-face (§2b)
 3. EXPORT to STL + STEP (always both)
 4. VERIFY connectivity — mesh body count is a HARD GATE (§5)
-   Do not proceed to delivery if the part is disconnected.
+   Require the specified number of material bodies. A print-in-place hinge has two.
 4b. SPEC CHECK — assert_spec(stl, spec) from scripts/gates.py (usage: references/spec_assert.md). HARD GATE:
    a FAIL means the part is not what was asked for (missing/wrong holes, wrong size).
 5. ANALYZE printability — import scripts/gates.py (§5); never re-implement inline
@@ -328,6 +328,22 @@ Read `references/hardware.md` for board dimensions, mounting holes, fasteners, F
 ---
 
 ## 5. Printability Analysis
+
+### Flat print-in-place hinges
+
+For a Y-axis hinge opened flat along X, measure each leaf from the nominal barrel
+tangent to its free edge unless the request specifies another datum. Set the tips
+at `axis_x - radius - left_length` and `axis_x + radius + right_length`.
+Keep relief gaps and connecting webs within those limits. If a plate starts
+farther from the axis, shorten the plate by the added offset.
+
+Before building, include `"bodies": 2` and
+`"hinge": {"barrel_d": diameter, "lengths": [left_length, right_length]}`
+in the request spec. Run `assert_spec` on the combined STL and report both
+measured reaches. Use `expect_bodies=2` for printability. Check static clearance
+and requested rotational travel separately. See `references/spec_assert.md`.
+
+### Export checks
 
 Run after EVERY part. Not optional. **Check 1 is a hard gate — if it fails, do not
 deliver the file.**
