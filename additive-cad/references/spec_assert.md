@@ -13,7 +13,7 @@ Unknown fields, malformed coordinates and invalid tolerances fail the spec befor
 ## Usage
 
 ```python
-import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
 from gates import assert_spec
 P = [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]
 ok = assert_spec("pi_mount.stl", {

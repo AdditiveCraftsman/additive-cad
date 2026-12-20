@@ -1,7 +1,6 @@
 ---
 name: additive-cad
-description: >
-  Parametric 3D CAD engine for functional parts using build123d and trimesh. Generates STL/STEP files with printability analysis. Use for ANY task involving: designing 3D-printable parts, enclosures, cases, brackets, mounts, jigs, fixtures, standoffs, parametric models, mesh analysis/repair, filament estimation, board mounting (Pi, ESP32, Arduino, SKR), fastener holes (M2-M6, counterbores, heat-set inserts, nut traps), printed metric threads, fit/tolerance calibration coupons. Trigger on: "design", "model", "CAD", "enclosure", "case", "bracket", "mount", "3D print", "STL", "STEP", "parametric", or when user provides dimensions for a housing or mechanical part. Also trigger for iterating on previously generated parts. Do NOT use for slicer profiles, G-code, Marlin config, or Klipper — those belong to printer-specific skills.
+description: Design, edit and verify functional FDM parts from dimensions or existing CAD. Use for parametric modelling, STL and STEP export, printability checks, fit calibration and mechanical features such as mounting holes, threads or snap fits. Excludes slicer settings, G-code and firmware.
 ---
 
 # Additive CAD — Parametric 3D Design Skill
@@ -38,7 +37,12 @@ Design functional 3D-printable parts from natural language descriptions. Generat
 
 Axes: STL/world X right, Y away (plan view "top" = +Y), Z up; "toward the top" on a flat plate = +Y.
 
-Install once per session. Pick the case that matches where you are running:
+Resolve the skill root from the directory containing this SKILL.md. Set
+`ADDITIVE_CAD_ROOT` to its absolute path in the process running each example.
+Use `export ADDITIVE_CAD_ROOT="/absolute/path/to/additive-cad"` in a POSIX shell
+or `$env:ADDITIVE_CAD_ROOT = 'C:\path to\additive-cad'` in PowerShell.
+Keep generated files in the user's working directory. Reuse a verified dedicated
+environment when available. Otherwise follow the setup for your host.
 
 **claude.ai / Claude app sandbox** (skill installed at `/mnt/skills/user/additive-cad`; no venv needed):
 
@@ -47,13 +51,12 @@ pip install -r /mnt/skills/user/additive-cad/requirements.txt --break-system-pac
 python -c "import build123d, trimesh, manifold3d; print('ok')"
 ```
 
-**Your own PC / Claude Code** (use a dedicated venv, never the global Python; on Windows replace
-`.venv-cad/bin/python` with `.venv-cad\Scripts\python.exe`). `SKILL_DIR` is the folder holding this
-SKILL.md, e.g. `~/.claude/skills/additive-cad`, or `additive-cad/` in a clone of the repository:
+**Codex, Claude Code and local Python** (use a dedicated venv, never the global Python; on Windows replace
+`.venv-cad/bin/python` with `.venv-cad\Scripts\python.exe`). In PowerShell use `"$env:ADDITIVE_CAD_ROOT/requirements.txt"` for the requirements path.
 
 ```sh
 python -m venv .venv-cad
-.venv-cad/bin/python -m pip install -r SKILL_DIR/requirements.txt
+.venv-cad/bin/python -m pip install -r "$ADDITIVE_CAD_ROOT/requirements.txt"
 .venv-cad/bin/python -m pip check
 ```
 
@@ -64,9 +67,6 @@ that interpreter. The ray checks use trimesh's rtree backend or an installed emb
 
 - **Name clash:** run scripts with `python -I` so a stray file in the script's folder (e.g. a scratch
   `bisect.py`) cannot replace a standard-library module.
-- **Paths:** code below uses `/mnt/skills/user/additive-cad` (where claude.ai installs skills). In
-  Claude Code the skill is usually at `~/.claude/skills/additive-cad` or `<project>/.claude/skills/additive-cad`;
-  substitute that path.
 - **Your printers:** copy `printers.example.json` to `printers.json` and list your build volumes;
   the bed-fit gate uses it.
 
@@ -333,12 +333,12 @@ Run after EVERY part. Not optional. **Check 1 is a hard gate — if it fails, do
 deliver the file.**
 
 ```python
-import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
 from gates import analyze_printability, assert_spec
 ok = analyze_printability("part.stl")            # multi-body: expect_bodies=2
 ```
 
-Or from a shell: `python /mnt/skills/user/additive-cad/scripts/gates.py part.stl`
+Or from a shell: `python -I "$ADDITIVE_CAD_ROOT/scripts/gates.py" part.stl`
 (exit code 0 = pass). The code lives in `scripts/gates.py`: import it, do NOT re-implement
 the checks inline and do NOT copy them out of markdown.
 

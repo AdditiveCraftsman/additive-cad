@@ -7,7 +7,7 @@ hole diameters correct, nut/stud screw-in test), the calibration math is verifie
 
 ## 1. Generate
 ```
-python /mnt/skills/user/additive-cad/scripts/fit_coupons.py ./coupons
+python -I "$ADDITIVE_CAD_ROOT/scripts/fit_coupons.py" ./coupons
 ```
 (or `venv/bin/python` — needs build123d). Writes STL + STEP for 12 parts and `measurements_template.csv`.
 
@@ -28,7 +28,7 @@ Fill the `value` column; put printer/material in the `#` lines.
 
 ## 4. Calibrate
 ```
-python /mnt/skills/user/additive-cad/scripts/fit_calibrate.py measurements.csv profile_myprinter_pla.json --name MyPrinter-PLA
+python -I "$ADDITIVE_CAD_ROOT/scripts/fit_calibrate.py" measurements.csv profile_myprinter_pla.json --name MyPrinter-PLA
 ```
 Output: hole/pin offset (printed minus modelled, judged on features >= 3 mm), `slip`, `snug`, `press`, `tab_slip`, `nut`
 clearances, plus warnings (offset varies by size, no clearance qualified).
@@ -40,7 +40,7 @@ contribute their median offset to the final median.
 
 ## 5. Use
 ```python
-import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
 from fit_calibrate import load_profile
 P = load_profile("profile_myprinter_pla.json")
 hole = P.hole(5.0)    # model this so the printed hole measures 5.0

@@ -42,8 +42,8 @@ Example use with two exported parts.
 
 ```python
 parts = {
-    "Emitter Mount":  mesh_to_indexed_b64("/home/claude/emitter.stl"),
-    "Receiver Case":  mesh_to_indexed_b64("/home/claude/receiver.stl"),
+    "Emitter Mount":  mesh_to_indexed_b64("emitter.stl"),
+    "Receiver Case":  mesh_to_indexed_b64("receiver.stl"),
 }
 for k, v in parts.items():
     print(f"{k}: {v['nf']} faces, {(len(v['v'])+len(v['f']))/1024:.0f}KB b64")

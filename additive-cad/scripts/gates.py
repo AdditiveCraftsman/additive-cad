@@ -1,7 +1,7 @@
 """additive-cad gates: printability analysis + spec assertion.
 
 Import in a build script:
-    import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+    import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
     from gates import analyze_printability, assert_spec
 CLI:  python gates.py part.stl            (printability only)
 """
