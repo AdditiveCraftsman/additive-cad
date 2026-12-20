@@ -49,11 +49,27 @@ Use that interpreter for each CAD command after both pip commands succeed. The e
 
 ## Set up your printers
 
-```
-cp -n "$ADDITIVE_CAD_ROOT/printers.example.json" "$ADDITIVE_CAD_ROOT/printers.json"
+Keep your printer profile outside the project. These commands create a copy of the example only if the destination is missing.
+
+**Windows PowerShell**
+
+```powershell
+$env:ADDITIVE_CAD_PRINTERS = "$HOME/additive-cad-printers.json"
+if (-not (Test-Path -LiteralPath $env:ADDITIVE_CAD_PRINTERS)) {
+    Copy-Item -LiteralPath "$env:ADDITIVE_CAD_ROOT/printers.example.json" -Destination $env:ADDITIVE_CAD_PRINTERS
+}
 ```
 
-Edit it to list your printers' **usable** build volumes in mm. The bed-fit check uses it. `printers.json` is git-ignored.
+**macOS and Linux**
+
+```sh
+export ADDITIVE_CAD_PRINTERS="$HOME/additive-cad-printers.json"
+cp -n "$ADDITIVE_CAD_ROOT/printers.example.json" "$ADDITIVE_CAD_PRINTERS"
+```
+
+Edit the copy to list your printers’ **usable** build volumes in millimetres. Set `ADDITIVE_CAD_PRINTERS` in each shell or agent process that runs the gates. Confirm the reported profile path before relying on a bed-fit result.
+
+Without that variable, the gate uses `printers.json` in the skill folder, then falls back to the examples. This repository ignores `additive-cad/printers.json` in the source checkout. If you keep a profile in a project installation, add its path to that project's `.gitignore`, such as `.agents/skills/additive-cad/printers.json` or `.claude/skills/additive-cad/printers.json`.
 
 ## Calibrate fits (optional, needs calipers)
 
@@ -85,7 +101,7 @@ The gate tools also work on their own, on any STL:
 additive-cad/            the skill (this folder is what gets installed)
   SKILL.md               shared instructions for Codex and Claude
   agents/ and assets/    Codex display metadata and icon
-  printers.example.json  build volumes; copy to printers.json
+  printers.example.json  example build volumes for a private profile
   references/            hardware dims, threads, snap-fits, spec assertions, fit coupons, 3D viewer
   scripts/               gates.py, threads.py, fit_coupons.py, fit_calibrate.py
 examples/                worked examples with build scripts and gate output

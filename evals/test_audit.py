@@ -610,6 +610,29 @@ class AuditTests(unittest.TestCase):
         spec["hinge"]["lengths"] = [39.2, 40.8]
         self.verdict(True, gates.assert_spec, spec)
 
+    def check_offset_bore(self, right_length, expected):
+        import numpy as np
+
+        self.solid(Compound(self.motion_hinge_fixture()))
+        mesh = trimesh.load_mesh(self.path)
+        x, _, z = mesh.vertices.T.copy()
+        bore = np.isclose(np.hypot(x, z - 4), 2.4, atol=0.0001)
+        self.assertTrue(bore.any())
+        mesh.vertices[bore, 0] += 0.09  # Move only the bore, leaving the pin at X=0.
+        mesh.vertices[x > 43.99, 0] = 4 + right_length
+        mesh.export(self.path)
+        spec = {"bodies": 2, "min_gap": (0.25, 0.8),
+                "hinge": {"barrel_d": 8, "lengths": [40, 40]}}
+        result = self.verdict(expected, gates.assert_spec, spec)
+        self.assertIn("PASS  min gap", result)
+        self.assertIn(f"40.00, {right_length:.2f}", result)
+
+    def test_hinge_spec_offset_bore_cannot_hide_long_leaf(self):
+        self.check_offset_bore(40.36, False)
+
+    def test_hinge_spec_offset_bore_accepts_in_tolerance_leaf(self):
+        self.check_offset_bore(39.75, True)
+
     def test_hinge_spec_requires_a_measurable_axis_and_valid_dimensions(self):
         self.mesh(box((40, 30, 3), (-24, 0, 0)), box((40, 30, 3), (24, 0, 0)))
         hinge = {"barrel_d": 8, "lengths": [40, 40]}

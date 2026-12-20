@@ -157,7 +157,8 @@ minimum wall thickness for the selected model. [Ruthex RX-series datasheet, page
 
 ## Printer Bed Constraints
 
-Build volumes live in `printers.json` at the skill root (copy `printers.example.json`).
+Set `ADDITIVE_CAD_PRINTERS` to a private profile outside the project. Without it,
+the gate checks the skill folder for `printers.json`, then uses `printers.example.json`.
 List each usable rectangular volume in millimetres as `[X, Y, Z]`. Use the space available after accounting
 for clips, wipe areas and probe offsets. The gate preserves the STL's build Z and tests the exported XY footprint
 at 0° and 90° about Z. It reports a quarter-turn when needed. A rejected footprint may require a manual diagonal

@@ -83,8 +83,9 @@ and leaves of 35 and 45 mm put the tips 40 and 50 mm from the pin axis.
 spec = {"bodies": 2, "hinge": {"barrel_d": 10, "lengths": [35, 45], "tol": 0.3}}
 ```
 
-The gate locates the axis from sampled circular bore centers occupied by the
-other body. It requires agreement within 0.05 mm of a common axis. It subtracts
+The gate measures circular pin sections inside the opposite leaf’s bore. It uses
+the pin centers for the axis, so bore clearance can be asymmetric. The sampled
+centers must agree within 0.05 mm of a common axis. It subtracts
 the specified radius from each body's outward reach. The tolerance applies per
 leaf and defaults to 0.3 mm. Include a separate check for the actual barrel
 diameter, plate profile and motion. A projection beyond a tip counts toward reach.

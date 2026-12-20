@@ -67,8 +67,9 @@ that interpreter. The ray checks use trimesh's rtree backend or an installed emb
 
 - **Name clash:** run scripts with `python -I` so a stray file in the script's folder (e.g. a scratch
   `bisect.py`) cannot replace a standard-library module.
-- **Your printers:** copy `printers.example.json` to `printers.json` and list your build volumes;
-  the bed-fit gate uses it.
+- **Your printers:** use the user's existing profile. For a new profile, copy
+  `printers.example.json` outside the project and set `ADDITIVE_CAD_PRINTERS` to
+  its absolute path in the gate process. Report when bed fit uses example printers.
 
 ---
 

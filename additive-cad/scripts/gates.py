@@ -12,7 +12,7 @@ from matplotlib.path import Path as MplPath
 
 def load_printers():
     """Build volumes {name: (x, y, z)} in mm. First found wins: $ADDITIVE_CAD_PRINTERS,
-    <skill>/printers.json (yours, git-ignored), <skill>/printers.example.json."""
+    <skill>/printers.json (local profile), <skill>/printers.example.json."""
     import json, os
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     override = os.environ.get("ADDITIVE_CAD_PRINTERS")
@@ -387,25 +387,49 @@ def _slice_holes(m, axis, max_step=0.25):
     return holes, (u, v), step
 
 
+def _pin_centers(leaf, bore):
+    """Find solid pin sections inside the opposing bore, in its (Z, X) plane."""
+    segments = trimesh.intersections.mesh_plane(leaf, [0, 1, 0], [0, bore.level, 0])
+    for loop in _chain(segments.reshape(-1, 2, 3)[:, :, [2, 0]]):
+        if np.any(loop @ bore.normals.T > bore.bounds + 1e-5):
+            continue
+        # Use the section centroid so extra vertices along STL facets do not
+        # bias the pin axis. Work locally to avoid cancellation far from zero.
+        points = loop - bore.center
+        following = np.roll(points, -1, axis=0)
+        cross = points[:, 0] * following[:, 1] - points[:, 1] * following[:, 0]
+        area2 = cross.sum()
+        if area2 == 0:
+            continue
+        center = ((points + following) * cross[:, None]).sum(axis=0) / (3 * area2)
+        radius = np.sqrt(abs(area2) / (2 * np.pi))
+        radii = np.linalg.norm(points - center, axis=1)
+        if np.max(np.abs(radii - radius)) > 0.025 * radius + 0.00002:
+            continue
+        z, x = bore.center + center
+        yield [x, bore.level, z]
+
+
 def _check_hinge_leaves(bodies, hinge):
     """Measure flat leaves along X from a nominal barrel around a Y-axis pin."""
     if len(bodies) != 2:
         return False, "hinge needs two material bodies"
 
-    # A bore in one leaf surrounds material from the other. Y slices use (Z, X).
     centers = []
     for index, leaf in enumerate(bodies):
         holes, _, _ = _slice_holes(leaf, "Y")
-        for hole in holes:
-            sections = hole["sections"]
-            points = np.array([[s.center[1], s.level, s.center[0]] for s in sections])
-            centers.extend(points[bodies[1 - index].contains(points)])
+        pin_leaf = bodies[1 - index]
+        candidates = [point for hole in holes for section in hole["sections"]
+                      for point in _pin_centers(pin_leaf, section)]
+        if candidates:
+            points = np.asarray(candidates)
+            centers.extend(points[pin_leaf.contains(points)])
     if len(centers) < 2 or np.ptp(np.asarray(centers)[:, 1]) == 0:
         return False, "hinge needs a pin inside a circular bore at multiple Y sections"
     axis = np.asarray(centers)[:, [0, 2]]
     pivot = axis.mean(axis=0)
     if np.max(np.linalg.norm(axis - pivot, axis=1)) > 0.05:
-        return False, "hinge bore centers do not identify one straight Y axis"
+        return False, "hinge pin centers do not identify one straight Y axis"
 
     radius = hinge["barrel_d"] / 2
     tips = []
