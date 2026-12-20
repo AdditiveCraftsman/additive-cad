@@ -1,7 +1,7 @@
 """Turn the filled-in measurements CSV into a per-printer fit profile (JSON).
 Usage:  python fit_calibrate.py measurements.csv profile_myprinter_pla.json [--name MyPrinter-PLA]
 In a design script:
-    import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+    import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
     from fit_calibrate import load_profile
     P = load_profile("profile_myprinter_pla.json")
     hole_d = P.hole(5.0)          # diameter to MODEL so the printed hole measures 5.0

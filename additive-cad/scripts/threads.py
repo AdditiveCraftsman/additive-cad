@@ -1,5 +1,5 @@
 """Printable ISO metric threads (build123d). Verified: dimensions, single watertight body, screw-in mating test.
-Import: import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts"); from threads import make_external_thread, make_internal_thread
+Import: import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts")); from threads import make_external_thread, make_internal_thread
 """
 from math import isfinite
 from build123d import *

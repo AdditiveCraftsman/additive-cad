@@ -1,0 +1,7 @@
+interface:
+  display_name: "Additive CAD"
+  short_description: "Design and check printable STL and STEP parts"
+  icon_small: "./assets/additive-cad.svg"
+  icon_large: "./assets/additive-cad.svg"
+  brand_color: "#CC5B20"
+  default_prompt: "Use $additive-cad to design a printable mounting plate, verify its dimensions and export STL and STEP files."

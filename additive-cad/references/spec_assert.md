@@ -13,7 +13,7 @@ Unknown fields, malformed coordinates and invalid tolerances fail the spec befor
 ## Usage
 
 ```python
-import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
 from gates import assert_spec
 P = [(29, 24.5), (-29, 24.5), (29, -24.5), (-29, -24.5)]
 ok = assert_spec("pi_mount.stl", {
@@ -72,6 +72,25 @@ ok = assert_spec("pi_mount.stl", {
 - `origin`: `world` (default), `bbox_min`, or `bbox_center` (offsets added to the listed points).
 - `d` tolerance defaults to 0.15 mm (tessellated circles measure slightly small), position to 0.3 mm.
 - Output is one PASS/FAIL line per check, with the assigned bore or a reason when the requirement cannot be matched.
+
+## Flat hinge leaf lengths
+
+For a flat two-body hinge with its pin along Y, specify the nominal barrel diameter
+and the two tangent-to-tip lengths in −X, +X order. For example, a 10 mm barrel
+and leaves of 35 and 45 mm put the tips 40 and 50 mm from the pin axis.
+
+```python
+spec = {"bodies": 2, "hinge": {"barrel_d": 10, "lengths": [35, 45], "tol": 0.3}}
+```
+
+The gate measures circular pin sections inside the opposite leaf’s bore. It uses
+the pin centers for the axis, so bore clearance can be asymmetric. The sampled
+centers must agree within 0.05 mm of a common axis. It subtracts
+the specified radius from each body's outward reach. The tolerance applies per
+leaf and defaults to 0.3 mm. Include a separate check for the actual barrel
+diameter, plate profile and motion. A projection beyond a tip counts toward reach.
+For other orientations or datums, measure the requested dimensions explicitly
+in the appropriate coordinate frame.
 
 ## Reading an existing part (before editing it)
 

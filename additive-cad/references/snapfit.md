@@ -106,11 +106,11 @@ def generate_snap_lid(box_w, box_d, box_h, wall=2.0, lid_t=2.0, clearance=0.3,
 if __name__ == "__main__":
     for mat, sc in [("PLA", 2), ("PETG", 4)]:
         box, lid = generate_snap_lid(60, 45, 30, material=mat, snap_count=sc)
-        bp_, lp_ = f"/home/claude/snap_box_{mat}.stl", f"/home/claude/snap_lid_{mat}.stl"
+        bp_, lp_ = f"snap_box_{mat}.stl", f"snap_lid_{mat}.stl"
         export_stl(box, bp_); export_stl(lid, lp_)
         for nm, p in [("box", bp_), ("lid", lp_)]:
-            import sys
-            sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+            import os, sys
+            sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
             from gates import analyze_printability
             if not analyze_printability(p):
                 raise ValueError(f"{mat} {nm} failed printability checks")

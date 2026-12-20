@@ -55,7 +55,7 @@ Rules baked into the code (each one caused a real failure):
 - `clearance` is diametral: external tip shrinks, internal groove grows. Start at 0.3-0.4 for FDM.
 
 ```python
-import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
 from build123d import *
 from threads import make_external_thread, make_internal_thread   # code lives in scripts/threads.py
 

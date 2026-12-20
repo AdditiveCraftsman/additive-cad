@@ -1,7 +1,7 @@
 """additive-cad gates: printability analysis + spec assertion.
 
 Import in a build script:
-    import sys; sys.path.insert(0, "/mnt/skills/user/additive-cad/scripts")
+    import os, sys; sys.path.insert(0, os.path.join(os.environ["ADDITIVE_CAD_ROOT"], "scripts"))
     from gates import analyze_printability, assert_spec
 CLI:  python gates.py part.stl            (printability only)
 """
@@ -12,7 +12,7 @@ from matplotlib.path import Path as MplPath
 
 def load_printers():
     """Build volumes {name: (x, y, z)} in mm. First found wins: $ADDITIVE_CAD_PRINTERS,
-    <skill>/printers.json (yours, git-ignored), <skill>/printers.example.json."""
+    <skill>/printers.json (local profile), <skill>/printers.example.json."""
     import json, os
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     override = os.environ.get("ADDITIVE_CAD_PRINTERS")
@@ -387,6 +387,64 @@ def _slice_holes(m, axis, max_step=0.25):
     return holes, (u, v), step
 
 
+def _pin_centers(leaf, bore):
+    """Find solid pin sections inside the opposing bore, in its (Z, X) plane."""
+    segments = trimesh.intersections.mesh_plane(leaf, [0, 1, 0], [0, bore.level, 0])
+    for loop in _chain(segments.reshape(-1, 2, 3)[:, :, [2, 0]]):
+        if np.any(loop @ bore.normals.T > bore.bounds + 1e-5):
+            continue
+        # Use the section centroid so extra vertices along STL facets do not
+        # bias the pin axis. Work locally to avoid cancellation far from zero.
+        points = loop - bore.center
+        following = np.roll(points, -1, axis=0)
+        cross = points[:, 0] * following[:, 1] - points[:, 1] * following[:, 0]
+        area2 = cross.sum()
+        if area2 == 0:
+            continue
+        center = ((points + following) * cross[:, None]).sum(axis=0) / (3 * area2)
+        radius = np.sqrt(abs(area2) / (2 * np.pi))
+        radii = np.linalg.norm(points - center, axis=1)
+        if np.max(np.abs(radii - radius)) > 0.025 * radius + 0.00002:
+            continue
+        z, x = bore.center + center
+        yield [x, bore.level, z]
+
+
+def _check_hinge_leaves(bodies, hinge):
+    """Measure flat leaves along X from a nominal barrel around a Y-axis pin."""
+    if len(bodies) != 2:
+        return False, "hinge needs two material bodies"
+
+    centers = []
+    for index, leaf in enumerate(bodies):
+        holes, _, _ = _slice_holes(leaf, "Y")
+        pin_leaf = bodies[1 - index]
+        candidates = [point for hole in holes for section in hole["sections"]
+                      for point in _pin_centers(pin_leaf, section)]
+        if candidates:
+            points = np.asarray(candidates)
+            centers.extend(points[pin_leaf.contains(points)])
+    if len(centers) < 2 or np.ptp(np.asarray(centers)[:, 1]) == 0:
+        return False, "hinge needs a pin inside a circular bore at multiple Y sections"
+    axis = np.asarray(centers)[:, [0, 2]]
+    pivot = axis.mean(axis=0)
+    if np.max(np.linalg.norm(axis - pivot, axis=1)) > 0.05:
+        return False, "hinge pin centers do not identify one straight Y axis"
+
+    radius = hinge["barrel_d"] / 2
+    tips = []
+    for leaf in bodies:
+        offsets = leaf.bounds[:, 0] - pivot[0]
+        tips.append(max(offsets, key=abs))
+    left, right = sorted(tips)
+    lengths = np.array([-left - radius, right - radius])
+    targets = hinge["lengths"]
+    tolerance = hinge.get("tol", 0.3)
+    passed = np.all(lengths > 0) and np.all(np.abs(lengths - targets) <= tolerance)
+    return passed, (f"hinge leaf lengths (-X, +X) {lengths[0]:.2f}, {lengths[1]:.2f} mm "
+                    f"(want {targets[0]}, {targets[1]} +/-{tolerance})")
+
+
 def check_body_gap(bodies, limits):
     """Check minimum solid clearance (mm) across the supplied STL bodies."""
     from itertools import combinations
@@ -676,13 +734,23 @@ def _validate_spec(spec):
         if key in obj and type(obj[key]) is not bool:
             raise ValueError(f"{key} requires a boolean")
 
-    fields(spec, "bbox tol bodies volume watertight holes strict_holes min_gap sections")
+    fields(spec, "bbox tol bodies volume watertight holes strict_holes min_gap sections hinge")
     integer(spec, "bodies", 1)
     boolean(spec, "watertight")
     boolean(spec, "strict_holes")
     number(spec.get("tol", 0.3), "tol", 0)
     if "bbox" in spec:
         vector(spec["bbox"], 3, "bbox", 0)
+    if "hinge" in spec:
+        hinge = spec["hinge"]
+        fields(hinge, "barrel_d lengths tol")
+        if spec.get("bodies", 1) != 2:
+            raise ValueError("hinge requires bodies=2")
+        if number(hinge.get("barrel_d"), "barrel_d") <= 0:
+            raise ValueError("barrel_d must be positive")
+        if min(vector(hinge.get("lengths"), 2, "lengths")) <= 0:
+            raise ValueError("hinge lengths must be positive")
+        number(hinge.get("tol", 0.3), "hinge tolerance", 0)
     for key in ("min_gap", "volume"):
         if key in spec:
             low, high = vector(spec[key], 2, key, 0)
@@ -738,6 +806,7 @@ def assert_spec(path, spec):
               at=[(u,v),...], pos_tol=0.3, origin='world'|'bbox_min'|'bbox_center'}]
          axis Z -> (u,v)=(x,y); X -> (y,z); Y -> (z,x). Circular loops only (slots are ignored).
       strict_holes=False          True: fail on unlisted circular through-holes on X, Y or Z
+      hinge={barrel_d, lengths, tol=0.3}  flat Y-axis hinge, reaches from barrel tangents toward -X and +X
       min_gap=(lo, hi)            multi-body parts: closest distance between any two bodies, mm
                                   (print-in-place hinges/joints: use (0.25, 0.8); catches gaps that are really ~0)
       holes[].through=True|False|None    both ends open, one end open, or either
@@ -770,6 +839,8 @@ def assert_spec(path, spec):
         print("\n".join(lines)); print("SPEC FAIL")
         return False
     rep(len(bodies) == spec.get("bodies", 1), f"bodies={len(bodies)} vs {spec.get('bodies', 1)}")
+    if "hinge" in spec:
+        rep(*_check_hinge_leaves(bodies, spec["hinge"]))
     if "min_gap" in spec:
         rep(*check_body_gap(bodies, spec["min_gap"]))
     if "volume" in spec:
