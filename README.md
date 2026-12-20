@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/AdditiveCraftsman/additive-cad/actions/workflows/tests.yml/badge.svg)](https://github.com/AdditiveCraftsman/additive-cad/actions/workflows/tests.yml)
 
-Design functional FDM parts from a plain-language request. This Claude skill builds parametric models with [build123d](https://github.com/gumyr/build123d), exports STL and STEP files, and checks the exported mesh against the requested dimensions.
+Design functional FDM parts from a plain-language request. This skill for **Codex and Claude** builds parametric models with [build123d](https://github.com/gumyr/build123d), exports STL and STEP files, and checks the exported mesh against the requested dimensions.
 
 ![CAD render of a clearance ladder with seven labelled holes and its matching peg](docs/images/clearance_ladder.webp)
 
@@ -12,28 +12,45 @@ The skill records dimensions before modelling, checks hole positions and depths 
 
 ## Install
 
-**claude.ai / Claude app:** download the `additive-cad-vX.Y.Z.skill` file from the [latest release](../../releases/latest) (or build it, below) and upload it in Claude's Skills settings (code execution must be enabled).
+### Codex
 
-**Claude Code:** copy the `additive-cad/` folder to `~/.claude/skills/additive-cad/` (all projects) or `<project>/.claude/skills/additive-cad/` (one project).
+From a fresh clone, copy the complete inner `additive-cad/` folder to `~/.agents/skills/additive-cad/` for your account or `<project>/.agents/skills/additive-cad/` for one project. The destination should contain `SKILL.md`, `agents/`, `assets/`, `scripts/` and `references/` alongside `requirements.txt` and `printers.example.json`.
 
-**Build the `.skill` yourself:** `zip -r additive-cad.skill additive-cad -x '*__pycache__*' 'additive-cad/printers.json'` (leaves out your private printer list)
+In a new chat, select **Additive CAD** or type `$additive-cad`. If the skill is missing, restart Codex. [Codex skill discovery](https://developers.openai.com/codex/skills/)
 
-Create a dedicated environment from the repository root. Use its interpreter for every CAD command.
-On Windows replace `.venv-cad/bin/python` with `.venv-cad/Scripts/python.exe`.
+### Claude
+
+- **Claude Code** — Copy the same folder to `~/.claude/skills/additive-cad/` or `<project>/.claude/skills/additive-cad/`. Invoke it with `/additive-cad`.
+- **Claude app or claude.ai** — Enable code execution and upload the versioned `.skill` file from the [latest release](../../releases/latest) in Skills settings. For unreleased changes, build from the repository root with `zip -r additive-cad.skill additive-cad -x '*__pycache__*' 'additive-cad/printers.json'`. The hosted skill includes its own sandbox setup instructions.
+
+### Local Python setup
+
+Codex and Claude Code can use the same dedicated Python environment. Run these commands from your project directory, setting `ADDITIVE_CAD_ROOT` to the folder that contains the installed `SKILL.md`. The examples use the Codex user installation.
+
+**Windows PowerShell**
+
+```powershell
+$env:ADDITIVE_CAD_ROOT = "$HOME/.agents/skills/additive-cad"
+python -m venv .venv-cad
+.\.venv-cad\Scripts\python.exe -m pip install -r "$env:ADDITIVE_CAD_ROOT/requirements.txt"
+.\.venv-cad\Scripts\python.exe -m pip check
+```
+
+**macOS and Linux**
 
 ```sh
-python -m venv .venv-cad
-.venv-cad/bin/python -m pip install -r additive-cad/requirements.txt
+export ADDITIVE_CAD_ROOT="$HOME/.agents/skills/additive-cad"
+python3 -m venv .venv-cad
+.venv-cad/bin/python -m pip install -r "$ADDITIVE_CAD_ROOT/requirements.txt"
 .venv-cad/bin/python -m pip check
 ```
 
-For an installed skill, use the requirements file inside that skill directory. Continue to modelling
-only after both pip commands succeed. The ray checks use trimesh's rtree backend or an installed embreex backend.
+Use that interpreter for each CAD command after both pip commands succeed. The examples below use POSIX syntax. In PowerShell, use `.\.venv-cad\Scripts\python.exe` and `$env:ADDITIVE_CAD_ROOT`. Set the variable again in each new shell. For a source checkout, point it at the inner `additive-cad/` directory.
 
 ## Set up your printers
 
 ```
-cp additive-cad/printers.example.json additive-cad/printers.json
+cp -n "$ADDITIVE_CAD_ROOT/printers.example.json" "$ADDITIVE_CAD_ROOT/printers.json"
 ```
 
 Edit it to list your printers' **usable** build volumes in mm. The bed-fit check uses it. `printers.json` is git-ignored.
@@ -41,32 +58,33 @@ Edit it to list your printers' **usable** build volumes in mm. The bed-fit check
 ## Calibrate fits (optional, needs calipers)
 
 ```
-.venv-cad/bin/python -I additive-cad/scripts/fit_coupons.py coupons/      # STL+STEP coupons + measurements_template.csv
+.venv-cad/bin/python -I "$ADDITIVE_CAD_ROOT/scripts/fit_coupons.py" coupons/      # STL+STEP coupons + measurements_template.csv
 # print, measure, fill in the CSV
-.venv-cad/bin/python -I additive-cad/scripts/fit_calibrate.py measurements.csv profile_myprinter_pla.json --name MyPrinter-PLA
+.venv-cad/bin/python -I "$ADDITIVE_CAD_ROOT/scripts/fit_calibrate.py" measurements.csv profile_myprinter_pla.json --name MyPrinter-PLA
 ```
 
 Protocol and limits: [`additive-cad/references/fit_coupons.md`](additive-cad/references/fit_coupons.md). One profile per printer × material × nozzle.
 
 ## Use
 
-Ask Claude for a part, with dimensions:
+Start with `$additive-cad` in Codex or `/additive-cad` in Claude Code, then describe the part and its dimensions.
 
 > Design a mounting plate for a Raspberry Pi 3B: 3 mm thick, M2.5 standoffs 6 mm tall, four corner holes for M3 screws into the wall.
 
-Claude writes the spec, builds, exports, runs the gates, and only then delivers the STL/STEP with a printability report.
+The skill writes the spec, builds, exports, runs the gates, and only then delivers the STL/STEP with a printability report.
 
 The gate tools also work on their own, on any STL:
 
 ```
-.venv-cad/bin/python -I additive-cad/scripts/gates.py part.stl          # exit code 0 = pass
+.venv-cad/bin/python -I "$ADDITIVE_CAD_ROOT/scripts/gates.py" part.stl          # exit code 0 = pass
 ```
 
 ## Repo layout
 
 ```
 additive-cad/            the skill (this folder is what gets installed)
-  SKILL.md               instructions Claude follows
+  SKILL.md               shared instructions for Codex and Claude
+  agents/ and assets/    Codex display metadata and icon
   printers.example.json  build volumes; copy to printers.json
   references/            hardware dims, threads, snap-fits, spec assertions, fit coupons, 3D viewer
   scripts/               gates.py, threads.py, fit_coupons.py, fit_calibrate.py
@@ -131,7 +149,7 @@ Both holes have a nominal diameter of 4.50 mm in an 8 mm plate. The 4.35 mm pin 
 ## Limits (read before trusting a part)
 
 - The fit coupons are geometry-checked only. No printed calibration results are included yet, so measure your own.
-- Each eval case was run once, by the same model family that wrote the skill.
+- Individual agent runs can vary. A passing reference solution verifies the grader against that control.
 - The hinge evaluation checks a 90° rigid rotation with at least 0.25 mm clearance. Printed motion still needs a physical test.
 - Fit calibration only covers holes along Z. Horizontal holes sag differently.
 - Hardware dimensions in `references/hardware.md` come from datasheets. Clone boards vary, so verify anything critical.
